@@ -1,12 +1,13 @@
 import axios from "axios";
 import React, { useEffect, useState, useCallback } from "react";
+import { useAuth } from "../context/AuthContext";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/navigation";
+import api from "../../api/axiosInstance";
 
-const API_BASE_URL = "https://m8w.ir/api/v1/datop.ir/";
-const PLACEHOLDER_IMAGE = "/placeholder-image.jpg";
+// داینامیک کردن آدرس‌ها با متغیرهای محیطی و مقادیر پیش‌فرض
 
 const formatPrice = (price) => {
   if (!price || price === 0) return "رایگان";
@@ -28,13 +29,22 @@ const DynamicSectionsRenderer = () => {
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { token } = useAuth(); // استفاده از AuthContext برای دریافت توکن
 
   useEffect(() => {
     const fetchSectionsData = async () => {
       try {
         setLoading(true);
         setError(null);
-        const siteInfoResponse = await axios.post(API_BASE_URL);
+
+        // تنظیم هدر Authorization با توکن
+        const config = {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        };
+
+        const siteInfoResponse = await api.post("/");
         const siteData = siteInfoResponse.data;
 
         let mainOptionsArray;
@@ -68,7 +78,7 @@ const DynamicSectionsRenderer = () => {
     };
 
     fetchSectionsData();
-  }, []);
+  }, [token]); // اضافه کردن توکن به وابستگی‌ها
 
   if (loading) {
     return (
@@ -98,17 +108,16 @@ const DynamicSectionsRenderer = () => {
 
 const ProductSectionSlider = ({ sectionData }) => {
   const { title: sectionTitle, query, colors } = sectionData;
-
   const [state, setState] = useState({
     products: [],
     loading: true,
     error: null,
   });
+  const { token } = useAuth(); // استفاده از AuthContext برای دریافت توکن
 
   const processProductData = useCallback((product) => {
     const images_url = parseJsonString(product.images_url) || [];
     const images = parseJsonString(product.images) || [];
-
     return {
       ...product,
       id: product.id,
@@ -118,7 +127,7 @@ const ProductSectionSlider = ({ sectionData }) => {
       displayImages:
         images_url.length > 0
           ? images_url
-          : images.map((img) => `https://m8w.ir/files/${img}`),
+          : images.map((img) => `$/${img}`), // استفاده از FILES_BASE_URL داینامیک
       inStock: product.InStock || product.stock || 0,
     };
   }, []);
@@ -133,16 +142,28 @@ const ProductSectionSlider = ({ sectionData }) => {
         });
         return;
       }
+
       setState({ loading: true, error: null, products: [] });
+
       try {
         const [path, queryString] = query.split("?");
         const params = new URLSearchParams(queryString);
         const paramsObject = Object.fromEntries(params.entries());
 
-        const productsResponse = await axios.get(
-          `${API_BASE_URL}${path.substring(1)}`,
-          { params: paramsObject }
+        // تنظیم هدر Authorization با توکن
+        const config = {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        };
+
+        const productsResponse = await api.get(
+          `/${path.substring(1)}`,
+          { params: paramsObject },
+          config
         );
+         console.log(productsResponse);
 
         if (!productsResponse.data.Status) {
           throw new Error(`خطا در دریافت محصولات بخش «${sectionTitle}»`);
@@ -155,17 +176,20 @@ const ProductSectionSlider = ({ sectionData }) => {
         setState({ error: err.message, loading: false, products: [] });
       }
     };
+
     fetchProducts();
-  }, [query, sectionTitle, processProductData]);
+  }, [query, sectionTitle, processProductData, token]); // اضافه کردن توکن به وابستگی‌ها
 
   if (state.loading) {
     return <div className="text-center py-20">در حال بارگذاری محصولات...</div>;
   }
+
   if (state.error) {
     return (
       <div className="text-center py-20 text-red-500">خطا: {state.error}</div>
     );
   }
+
   if (state.products.length === 0) {
     return (
       <div className="text-center py-20">
@@ -283,7 +307,6 @@ const ProductImage = ({ product }) => (
         className="absolute top-0 left-0 w-full h-full object-cover"
         onError={(e) => {
           e.target.onerror = null;
-          e.target.src = PLACEHOLDER_IMAGE;
         }}
       />
     ) : (

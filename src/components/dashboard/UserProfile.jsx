@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../../api";
-import axios from "axios";
 
 const UserProfile = () => {
   const [userData, setUserData] = useState({
@@ -25,7 +24,6 @@ const UserProfile = () => {
     console.log("وضعیت احراز هویت:", isAuthenticated);
     console.log("توکن:", token);
     console.log("اطلاعات کاربر:", user);
-
     if (!isAuthenticated || !token) {
       setError("توکن احراز هویت یافت نشد. لطفاً وارد شوید.");
       setLoading(false);
@@ -34,7 +32,6 @@ const UserProfile = () => {
       }, 2000);
       return;
     }
-
     if (user) {
       setUserData({
         phone: user.phone || "",
@@ -65,7 +62,6 @@ const UserProfile = () => {
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      // Check file size (limit to 5MB)
       if (file.size > 5 * 1024 * 1024) {
         setError("حجم تصویر نباید بیشتر از 5 مگابایت باشد");
         return;
@@ -107,8 +103,6 @@ const UserProfile = () => {
     if (!validateForm()) {
       return;
     }
-
-    // Check token validity
     if (!token || !isAuthenticated) {
       setError("توکن احراز هویت نامعتبر است. لطفاً مجدداً وارد شوید.");
       setTimeout(() => {
@@ -117,12 +111,9 @@ const UserProfile = () => {
       }, 2000);
       return;
     }
-
     setLoading(true);
     setError(null);
-
     try {
-      // آماده‌سازی داده‌های ارسالی به صورت JSON (مثل curl موفق)
       const updateData = {
         phone: userData.phone,
         name: userData.name,
@@ -131,25 +122,12 @@ const UserProfile = () => {
         city: userData.city,
         image: userData.image || user.image || "user-default.png",
       };
-
       console.log("داده‌های ارسالی:", updateData);
       console.log("توکن ارسالی:", token);
 
-      // استفاده از api instance به جای axios مستقیم
-      const response = await axios.post(
-        "https://m8w.ir/api/v1/datop.ir/user_update ",
-        updateData,
-        {
-          headers: {
-            accept: "application/json",
-            "Content-Type": "application/json",
-          },
-          timeout: 30000,
-        }
-      );
+      const response = await api.post("/user_update", updateData);
 
       console.log("پاسخ سرور:", response.data);
-
       if (response.status === 200 && response.data.message) {
         const updatedUser = {
           ...user,
@@ -159,7 +137,6 @@ const UserProfile = () => {
           city: userData.city,
           image: imagePreview || user.image,
         };
-
         updateUser(updatedUser);
         setUserData(updatedUser);
         setSuccess(true);
@@ -171,7 +148,6 @@ const UserProfile = () => {
     } catch (err) {
       console.error("خطا در به‌روزرسانی:", err);
       console.error("جزئیات خطا:", err.response?.data);
-
       if (err.code === "ECONNABORTED" && err.message.includes("timeout")) {
         setError(
           "زمان درخواست به پایان رسید. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید."
@@ -200,8 +176,6 @@ const UserProfile = () => {
     }
   };
 
-  // بقیه کد بدون تغییر...
-
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md mx-auto bg-white rounded-xl shadow-md overflow-hidden md:max-w-2xl">
@@ -210,7 +184,6 @@ const UserProfile = () => {
             <h2 className="text-2xl font-bold text-gray-800">پروفایل کاربری</h2>
             <p className="mt-2 text-gray-600">اطلاعات خود را مدیریت کنید</p>
           </div>
-
           {error && (
             <div className="mb-6 p-4 bg-red-50 text-red-700 rounded-lg">
               <div className="flex items-center justify-between">
@@ -246,7 +219,6 @@ const UserProfile = () => {
               </div>
             </div>
           )}
-
           {success && (
             <div className="mb-6 p-4 bg-green-50 text-green-700 rounded-lg">
               <div className="flex items-center">
@@ -264,7 +236,6 @@ const UserProfile = () => {
               </div>
             </div>
           )}
-
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="flex justify-center">
               <div className="relative">
@@ -312,7 +283,6 @@ const UserProfile = () => {
                 )}
               </div>
             </div>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -322,7 +292,6 @@ const UserProfile = () => {
                   {userData.phone || "ثبت نشده"}
                 </div>
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   نام و نام خانوادگی
@@ -342,7 +311,6 @@ const UserProfile = () => {
                   </div>
                 )}
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   کشور
@@ -362,7 +330,6 @@ const UserProfile = () => {
                   </div>
                 )}
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   استان
@@ -382,7 +349,6 @@ const UserProfile = () => {
                   </div>
                 )}
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   شهر
@@ -403,7 +369,6 @@ const UserProfile = () => {
                 )}
               </div>
             </div>
-
             <div className="flex space-x-4 pt-4">
               {isEditing ? (
                 <>
@@ -430,7 +395,6 @@ const UserProfile = () => {
               )}
             </div>
           </form>
-
           <div className="mt-8 pt-6 border-t border-gray-200">
             <div className="bg-blue-50 p-4 rounded-lg">
               <h3 className="font-medium text-blue-800 mb-2">نکات امنیتی</h3>

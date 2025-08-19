@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import api from "../../api/axiosInstance"; // تغییر این خط
 
 const parseApiData = (str) => {
   if (!str || str === "None" || str === "[]") return null;
@@ -33,30 +33,32 @@ const DynamicSlider = () => {
     }
 
     try {
-      const response = await axios.post(
-        "https://m8w.ir/api/v1/datop.ir/",
+      // استفاده از نمونه api به جای axios مستقیم
+      const response = await api.post(
+        "/",
         {},
         {
           headers: {
             Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
           },
         }
       );
 
       const sliderData = parseApiData(response.data.slider);
-
       if (sliderData) {
         const formattedSlides = Object.entries(sliderData).map(
-          ([key, value]) => ({
-            id: key,
-            imageUrl: `https://m8w.ir/files/${value[0]}`,
-            altText: value[1] || `اسلاید ${key}`,
-          })
+          ([key, value]) => {
+            const imageUrl = `${process.env.REACT_APP_FILES_BASE_URL}/${value[0]}`;
+            console.log("🔗 ساخته شد:", imageUrl);
+            return {
+              id: key,
+              imageUrl,
+              altText: value[1] || `اسلاید ${key}`,
+            };
+          }
         );
 
-        // بررسی آیا داده‌ها تغییر کرده‌اند
+ 
         const slidesChanged =
           JSON.stringify(prevSlidesRef.current) !==
           JSON.stringify(formattedSlides);
@@ -74,7 +76,6 @@ const DynamicSlider = () => {
       }
     } catch (err) {
       console.error("API Error:", err);
-
       // بررسی خطای احراز هویت
       if (err.response && err.response.status === 401) {
         setAuthError(true);
@@ -87,7 +88,7 @@ const DynamicSlider = () => {
   // دریافت اولیه داده‌ها
   useEffect(() => {
     fetchSliderData();
-  }, [isAuthenticated, token]); // وابستگی به isAuthenticated و token
+  }, [isAuthenticated, token]);
 
   // راه‌اندازی پولینگ برای بررسی تغییرات
   useEffect(() => {
@@ -104,9 +105,8 @@ const DynamicSlider = () => {
         clearInterval(pollingInterval.current);
       }
     };
-  }, [isAuthenticated, token]); // وابستگی به isAuthenticated و token
+  }, [isAuthenticated, token]);
 
-  // مدیریت اسلایدهای خودکار
   useEffect(() => {
     if (slides.length > 1) {
       const interval = setInterval(() => {
@@ -128,15 +128,12 @@ const DynamicSlider = () => {
     setCurrentSlide((prev) => (prev + 1) % slides.length);
   };
 
-  // تابع برای به‌روزرسانی دستی اسلایدرها
   const refreshSlides = () => {
     setLoading(true);
     fetchSliderData();
   };
 
-  // تابع برای ورود مجدد کاربر
   const handleLogin = () => {
-    // هدایت کاربر به صفحه لاگین
     window.location.href = "/login";
   };
 

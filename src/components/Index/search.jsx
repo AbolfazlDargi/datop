@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import searchIcon from "../../svg/search.svg";
-import axios from "axios";
+import api from "../../api/axiosInstance"; // تغییر این خط
 
 const parseApiData = (str) => {
   if (!str || str === "None" || str === "[]") return null;
@@ -18,24 +18,21 @@ const Search = () => {
     name: "",
     logo: "https://m8w.ir/files/logo.png",
   });
-
   const [colors, setColors] = useState({
     placeholder: "#9E9E9E",
   });
-
   const [searchTerm, setSearchTerm] = useState("");
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.post("https://m8w.ir/api/v1/datop.ir/");
+        // استفاده از نمونه api به جای axios مستقیم
+        const response = await api.post("/");
         const colorsData = parseApiData(response.data.site_colors) || {};
-
         const newData = {
           logo: response.data.logo || "https://m8w.ir/files/logo.png",
         };
         setData(newData);
-
         setColors({
           placeholder: colorsData.Placeholder || "#9E9E9E",
         });
@@ -43,7 +40,6 @@ const Search = () => {
         console.error("API Error:", err);
       }
     };
-
     fetchData();
   }, []);
 
@@ -78,7 +74,6 @@ const Search = () => {
       */}
       <div className="flex flex-col items-center gap-4 md:flex-row md:justify-between md:items-center">
         {logoElement}
-
         {/* کانتینر نوار جستجو
           - w-full: در موبایل تمام عرض را می‌گیرد
           - md:w-auto: در دسکتاپ عرض آن اتوماتیک تنظیم می‌شود

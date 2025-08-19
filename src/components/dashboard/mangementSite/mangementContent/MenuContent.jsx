@@ -3,9 +3,8 @@ import ArticleForm from "./newArticle"
 import ProductForm from "./newProduct";
 
 const FormSwitcher = () => {
-  const [activeForm, setActiveForm] = useState("article"); // فرم پیش‌فرض: مقاله
+  const [activeForm, setActiveForm] = useState("article");
 
-  // تابع برای تغییر فرم فعال
   const switchForm = (formName) => {
     setActiveForm(formName);
   };
@@ -22,7 +21,6 @@ const FormSwitcher = () => {
           </p>
         </div>
 
-        {/* دکمه‌های انتخاب فرم */}
         <div className="flex flex-wrap justify-center gap-4 mb-10">
           <button
             onClick={() => switchForm("article")}
@@ -90,7 +88,6 @@ const FormSwitcher = () => {
           </button>
         </div>
 
-        {/* نمایش فرم فعال */}
         <div className="bg-white rounded-xl shadow-lg overflow-hidden">
           {activeForm === "article" && <ArticleForm />}
           {activeForm === "product" && <ProductForm />}

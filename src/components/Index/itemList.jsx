@@ -1,5 +1,5 @@
-import axios from "axios";
 import React, { useEffect, useState } from "react";
+import api from "../../api/axiosInstance"; // ✅ instance داینامیک
 
 const CategoryDisplay = () => {
   const [categories, setCategories] = useState([]);
@@ -24,28 +24,23 @@ const CategoryDisplay = () => {
 
   const makeApiRequest = async (url, data = {}) => {
     try {
-      const response = await axios.post(url, data, {
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-      });
+      const response = await api.post(url, data); // ✅ استفاده از instance
       return response.data;
-    } catch (error) {
-      if (error.response) {
+    } catch (err) {
+      if (err.response) {
         console.error(
           `API Error (${url}):`,
-          error.response.status,
-          error.response.data
+          err.response.status,
+          err.response.data
         );
         throw new Error(
-          `دریافت اطلاعات با مشکل مواجه شد (کد ${error.response.status})`
+          `دریافت اطلاعات با مشکل مواجه شد (کد ${err.response.status})`
         );
-      } else if (error.request) {
-        console.error(`API No Response (${url}):`, error.request);
+      } else if (err.request) {
+        console.error(`API No Response (${url}):`, err.request);
         throw new Error("سرور پاسخ نمی‌دهد");
       } else {
-        console.error(`API Config Error (${url}):`, error.message);
+        console.error(`API Config Error (${url}):`, err.message);
         throw new Error("خطا در تنظیمات درخواست");
       }
     }
@@ -57,58 +52,60 @@ const CategoryDisplay = () => {
         setLoading(true);
         setError(null);
 
+        // ✅ URL ها به صورت داینامیک نسبت به BASE_URL
+        const SITE_API_URL = `/`;
+        const CATEGORY_API_URL = `/category/`;
+
         const [siteData, categoriesData] = await Promise.all([
-          makeApiRequest("https://m8w.ir/api/v1/datop.ir/"),
-          makeApiRequest("https://m8w.ir/api/v1/datop.ir/category/"),
+          makeApiRequest(SITE_API_URL),
+          makeApiRequest(CATEGORY_API_URL),
         ]);
 
-        if (siteData?.Status) {
-          if (siteData.site_colors) {
-            const parsedColors = parseJsonString(siteData.site_colors);
-            if (parsedColors) {
-              setColors({
-                Backgrounds: parsedColors.Backgrounds || "#FFFFFF",
-                textPrimary: parsedColors.TextPrimary || "#ad2e2b", // توجه به TextPrimar با یک r
-                headings: parsedColors.Headings || "#FFFFFF",
-                links: parsedColors.Links || "#1E88E5",
-                hover: parsedColors.hover || "#1565C0",
-                primaryButton: parsedColors.PrimaryButton || "#1976D2",
-                secondaryButton: parsedColors.SecondaryButton || "#EEEEEE",
-                buttonTextPrimary: parsedColors.ButtonTextPrimary || "#FFFFFF",
-                buttonTextSecondary:
-                  parsedColors.ButtonTextSecondary || "#212121",
-                borders: parsedColors.Borders || "",
-                inputBackground: parsedColors.InputBackground || "#FAFAFA",
-                inputText: parsedColors.InputText || "#333333",
-                placeholder: parsedColors.Placeholder || "#DADADA",
-                success: parsedColors.Success || "#4CAF50",
-                error: parsedColors.Error || "#F44336",
-                warning: parsedColors.Warning || "#FF9800",
-                info: parsedColors.Info || "#2196F3",
-                shadow: parsedColors.Shadows || "rgba(0, 0, 0, 0.1)",
-                cardBg: parsedColors.CardBackground || "#FFFFFF",
-                categoryBg: parsedColors.CategoryBackground || "#F5F5F5",
-                categoryText: parsedColors.CategoryText || "#333333",
-                categoryImageBg:
-                  parsedColors.CategoryImageBackground || "#EEEEEE",
-              });
-            }
+        // ----- Colors -----
+        if (siteData?.Status && siteData.site_colors) {
+          const parsedColors = parseJsonString(siteData.site_colors);
+          if (parsedColors) {
+            setColors({
+              Backgrounds: parsedColors.Backgrounds,
+              textPrimary: parsedColors.TextPrimary,
+              headings: parsedColors.Headings,
+              links: parsedColors.Links,
+              hover: parsedColors.Hover,
+              primaryButton: parsedColors.PrimaryButton,
+              secondaryButton: parsedColors.SecondaryButton,
+              buttonTextPrimary: parsedColors.ButtonTextPrimary,
+              buttonTextSecondary: parsedColors.ButtonTextSecondary,
+              borders: parsedColors.Borders,
+              inputBackground: parsedColors.InputBackground,
+              inputText: parsedColors.InputText,
+              placeholder: parsedColors.Placeholder,
+              success: parsedColors.Success,
+              error: parsedColors.Error,
+              warning: parsedColors.Warning,
+              info: parsedColors.Info,
+              shadow: parsedColors.Shadows,
+              cardBg: parsedColors.CardBackground,
+              categoryBg: parsedColors.CategoryBackground,
+              categoryText: parsedColors.CategoryText,
+              categoryImageBg: parsedColors.CategoryImageBackground,
+            });
           }
         }
 
+        // ----- Categories -----
         if (categoriesData?.status) {
           const catsToShow = siteData?.cats_show
             ? parseJsonString(siteData.cats_show)
             : [];
-
           const allCategories = categoriesData.data.map((cat) => ({
             id: cat.id,
             title: cat.title,
             subset: cat.subset,
-            image: cat.image ? `https://m8w.ir/files/${cat.image}` : null,
+            image: cat.image
+              ? `${process.env.REACT_APP_API_BASE_URL}/files/${cat.image}`
+              : null,
           }));
-
-          const filteredCategories = catsToShow
+          const filteredCategories = catsToShow.length
             ? allCategories.filter((cat) => catsToShow.includes(cat.title))
             : allCategories;
 
@@ -143,15 +140,13 @@ const CategoryDisplay = () => {
     );
   }
 
-  if (!colors) {
-    return null;
-  }
+  if (!colors) return null;
 
   return (
     <div
       className="w-full mx-auto flex flex-col justify-center px-2 sm:px-4 md:px-6 lg:px-8 py-6 sm:py-8 md:py-12"
       style={{ backgroundColor: colors.Backgrounds }}>
-      {/* Header Section - ریسپانسیو */}
+      {/* Header Section */}
       <div className="text-center mb-6 sm:mb-8 md:mb-12">
         <h1
           className="text-xl sm:text-2xl md:text-3xl font-bold mb-2"
@@ -165,7 +160,7 @@ const CategoryDisplay = () => {
         </p>
       </div>
 
-      {/* Categories Grid Section */}
+      {/* Categories Grid */}
       <div className="mb-6 sm:mb-8 md:mb-10 flex flex-col items-center">
         {categories.length === 0 ? (
           <div
@@ -175,18 +170,17 @@ const CategoryDisplay = () => {
           </div>
         ) : (
           <div className="w-full max-w-6xl">
-            {/* موبایل: 2 ستون، تبلت کوچک: 3 ستون، تبلت: 4 ستون، دسکتاپ: 6 ستون */}
             <div className="flex flex-col justify-center">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 ml-[10rem] rounded-full gap-3 sm:gap-4 md:gap-6 ">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 ml-[10rem] rounded-full gap-3 sm:gap-4 md:gap-6">
                 {categories.map((category) => (
                   <div
                     key={category.id}
-                    className="flex flex-col  items-center p-2 sm:p-3 md:p-4 rounded-full sm:rounded-full sm:justify-center  shadow-sm border transition-all duration-200 hover:shadow-md hover:scale-105 cursor-pointer "
+                    className="flex flex-col items-center p-2 sm:p-3 md:p-4 rounded-full shadow-sm border transition-all duration-200 hover:shadow-md hover:scale-105 cursor-pointer"
                     style={{
-                      backgroundColor: colors.backgrounds,
+                      backgroundColor: colors.categoryBg,
                       borderColor: colors.borders,
                     }}>
-                    {/* Image Container - ریسپانسیو */}
+                    {/* Image Container */}
                     <div
                       className="w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 mb-2 sm:mb-3 rounded-full overflow-hidden flex items-center justify-center"
                       style={{ backgroundColor: colors.categoryImageBg }}>
@@ -219,14 +213,14 @@ const CategoryDisplay = () => {
                       )}
                     </div>
 
-                    {/* Category Title - ریسپانسیو */}
+                    {/* Category Title */}
                     <span
                       className="text-xs sm:text-sm text-center font-medium leading-tight px-1"
                       style={{ color: colors.categoryText }}>
                       {category.title}
                     </span>
 
-                    {/* Subset Badge - ریسپانسیو */}
+                    {/* Subset Badge */}
                     {category.subset && category.subset !== "main" && (
                       <span
                         className="text-xs mt-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full hidden sm:block"

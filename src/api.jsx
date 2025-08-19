@@ -5,7 +5,6 @@ const api = axios.create({
   timeout: 30000,
 });
 
-// افزودن interceptor برای ارسال خودکار توکن
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("authToken");

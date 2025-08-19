@@ -1,13 +1,9 @@
-import axios from "axios";
 import React, { useEffect, useState, useCallback } from "react";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/navigation";
-
-const API_BASE_URL = "https://m8w.ir/api/v1/datop.ir";
-const OPTIONS_API_URL = `${API_BASE_URL}/`;
-const PRODUCTS_API_URL = `${API_BASE_URL}/articles/?type=product&filter_most_offer=true&limit=12&page=1`;
+import api from "../../api/axiosInstance"; // ✅ استفاده از instance داینامیک
 
 const DEFAULT_COLORS = {
   Backgrounds: "#FFF8E1",
@@ -30,38 +26,26 @@ const DEFAULT_COLORS = {
   offer: "#E65100",
 };
 
-/**
- * Safely parses a string that might be a JSON object, a Python dict/list string, or already an object.
- * @param {string | object | null} str - The data to parse.
- * @returns {object | any[] | null} The parsed object/array or null if parsing fails.
- */
+// ---------------- Parse API Data ----------------
 const parseApiData = (str) => {
   if (!str || str === "None" || str === "[]" || str === "{}") return null;
-
-  // If it's already a valid object/array, return it directly.
   if (typeof str === "object") return str;
 
-  // If it's a string, first try to parse it as-is (in case it's already valid JSON)
   if (typeof str === "string") {
     try {
       return JSON.parse(str);
-    } catch (firstError) {
-      // If direct parsing fails, try sanitizing for Python-style syntax
+    } catch {
       try {
         const jsonString = str
           .replace(/'/g, '"')
-          .replace(/\\"/g, '"') // Fix incorrectly escaped quotes
+          .replace(/\\"/g, '"')
           .replace(/None/g, "null")
           .replace(/True/g, "true")
           .replace(/False/g, "false");
 
         return JSON.parse(jsonString);
-      } catch (secondError) {
-        console.error(
-          "Error parsing data after sanitization:",
-          str,
-          secondError
-        );
+      } catch (err) {
+        console.error("Error parsing data:", str, err);
         return null;
       }
     }
@@ -70,39 +54,30 @@ const parseApiData = (str) => {
   return null;
 };
 
-/**
- * Processes a raw product from the API into a clean format for the component.
- * @param {object} product - Raw product object from the API.
- * @returns {object | null} - A processed product object or null if invalid.
- */
+// ---------------- Process Product ----------------
 const processProduct = (product) => {
   const productOptions = parseApiData(product.product_options);
   const discountPercent =
     productOptions?.discount_percent || product.offer || 0;
 
-  // Filter out products that are not of type 'product' (e.g., articles) or have no discount
-  if (product.product_type !== 1 || discountPercent <= 0) {
-    return null;
-  }
+  if (product.product_type !== 1 || discountPercent <= 0) return null;
 
-  // Convert discount percentage to decimal (e.g., 20% => 0.2)
   const discountDecimal = discountPercent / 100;
-
-  // Calculate final price using (1 - offer) * price formula
   const calculatedFinalPrice = (1 - discountDecimal) * product.price;
 
   return {
     id: product.id,
     title: product.title,
     price: product.price,
-    final_price: calculatedFinalPrice, // Use calculated price
+    final_price: calculatedFinalPrice,
     discount_percent: discountPercent,
     images_url: product.images_url || [],
     inStock: product.InStock || product.stock || 0,
-    offer: discountPercent, // Use the original percentage for display
+    offer: discountPercent,
   };
 };
 
+// ---------------- Component ----------------
 const DiscountedProductsSlider = () => {
   const [products, setProducts] = useState([]);
   const [colors, setColors] = useState(DEFAULT_COLORS);
@@ -115,13 +90,16 @@ const DiscountedProductsSlider = () => {
       setLoading(true);
       setError(null);
 
-      // Fetch options and products in parallel for better performance
+      const OPTIONS_API_URL = `/`; // ✅ داینامیک
+      const PRODUCTS_API_URL = `/articles/?type=product&filter_most_offer=true&limit=12&page=1`; // ✅ داینامیک
+
+      // Fetch options and products
       const [optionsResponse, productsResponse] = await Promise.all([
-        axios.post(OPTIONS_API_URL),
-        axios.get(PRODUCTS_API_URL),
+        api.post(OPTIONS_API_URL),
+        api.get(PRODUCTS_API_URL),
       ]);
 
-      // --- Process Options and Colors ---
+      // ----- Process Options -----
       try {
         const indexOptions = parseApiData(optionsResponse.data.index_options);
         const discountSection = indexOptions?.find(
@@ -132,9 +110,7 @@ const DiscountedProductsSlider = () => {
           const apiColors = parseApiData(discountSection.colors);
           setColors((prev) => ({ ...DEFAULT_COLORS, ...apiColors }));
         }
-        if (discountSection?.title) {
-          setSectionTitle(discountSection.title);
-        }
+        if (discountSection?.title) setSectionTitle(discountSection.title);
       } catch (colorsError) {
         console.warn(
           "Could not parse component options. Using defaults.",
@@ -142,11 +118,11 @@ const DiscountedProductsSlider = () => {
         );
       }
 
-      // --- Process Products ---
+      // ----- Process Products -----
       if (productsResponse.data?.Status && productsResponse.data?.result) {
         const processedProducts = productsResponse.data.result
           .map(processProduct)
-          .filter(Boolean); // Filter out any null results from processing
+          .filter(Boolean);
 
         if (processedProducts.length === 0) {
           throw new Error("محصول تخفیف‌داری برای نمایش یافت نشد");
@@ -167,25 +143,17 @@ const DiscountedProductsSlider = () => {
     fetchData();
   }, [fetchData]);
 
-  const formatPrice = (price) => {
-    return typeof price === "number" && price > 0
+  const formatPrice = (price) =>
+    typeof price === "number" && price > 0
       ? `${new Intl.NumberFormat("fa-IR").format(price)} تومان`
       : "رایگان";
-  };
 
-  if (loading) {
+  if (loading)
     return <div className="text-center py-12">در حال بارگذاری محصولات...</div>;
-  }
-
-  if (error) {
+  if (error)
     return <div className="text-center py-12 text-red-500">{error}</div>;
-  }
-
-  // This check is now redundant because an error is thrown if no products are found,
-  // but it's good practice to keep it as a final safeguard.
-  if (products.length === 0) {
+  if (products.length === 0)
     return <div className="text-center py-12">محصول تخفیف‌داری موجود نیست</div>;
-  }
 
   return (
     <div style={{ backgroundColor: colors.Backgrounds }} className="py-12 px-4">
@@ -199,7 +167,7 @@ const DiscountedProductsSlider = () => {
         <Swiper
           modules={[Navigation]}
           navigation={{
-            nextEl: ".swiper-button-next-custom", // Use custom class to avoid conflicts
+            nextEl: ".swiper-button-next-custom",
             prevEl: ".swiper-button-prev-custom",
           }}
           spaceBetween={30}
@@ -218,7 +186,6 @@ const DiscountedProductsSlider = () => {
                   boxShadow: `0 4px 6px ${colors.Shadows}`,
                 }}
                 className="rounded-lg overflow-hidden h-full flex flex-col group">
-                {/* Image container with fixed aspect ratio */}
                 <div className="relative pt-[70%] overflow-hidden">
                   {product.images_url?.[0] ? (
                     <img

@@ -23,6 +23,8 @@ import ProductIndex from "./components/Index/productndex";
 import OfferIndex from "./components/Index/offerIndex";
 import ViewProduct from "./components/Index/viewProduct";
 import SiteColor from "./components/dashboard/mangementSite/colorSite";
+import ArticleDetail from "./components/Index/articleDetail";
+import ProductDetail from "./components/Index/productDetail";
 import "./input.css";
 
 const ProtectedRoute = ({ children }) => {
@@ -90,6 +92,8 @@ function AppContent() {
             </>
           }
         />
+        <Route path="/article/:id" element={<ArticleDetail />} />
+        <Route path="/product/:id" element={<ProductDetail />} />
         <Route
           path="/dashboard/*"
           element={

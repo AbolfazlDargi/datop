@@ -25,11 +25,26 @@ const InnerDashboard = () => {
       id: "user-profile",
       name: "پروفایل کاربر",
       icon: <FaUser />,
-      path: "/dashboard/profile", 
+      path: "/dashboard/profile",
     },
-    { id: "my-orders", name: "سفارشات من", icon: <FaShoppingCart /> },
-    { id: "my-addresses", name: "آدرس های من", icon: <FaMapMarkedAlt /> },
-    { id: "user-management", name: "مدیریت کاربران", icon: <FaUsersCog /> },
+    {
+      id: "my-orders",
+      name: "سفارشات من",
+      icon: <FaShoppingCart />,
+      path: "/dashboard/Myorders",
+    },
+    {
+      id: "my-addresses",
+      name: "آدرس های من",
+      icon: <FaMapMarkedAlt />,
+      path: "/dashboard/MyAddresses",
+    },
+    {
+      id: "user-management",
+      name: "مدیریت کاربران",
+      icon: <FaUsersCog />,
+      path: "/dashboard/UsersManagementPage",
+    },
     {
       id: "content-management",
       name: "مدیریت محتوا",
@@ -40,12 +55,13 @@ const InnerDashboard = () => {
       id: "order-management",
       name: "مدیریت سفارشات",
       icon: <FaBoxOpen />,
-      path: "/dashboard/newProduct",
+      path: "/dashboard/MangementOrders",
     },
     {
       id: "payment-management",
       name: "مدیریت پرداخت ها",
       icon: <FaCreditCard />,
+      path: "/dashboard/PaymentManagement",
     },
     {
       id: "theme-management",
@@ -63,11 +79,13 @@ const InnerDashboard = () => {
       id: "comment-management",
       name: "مدیریت نظرات کاربران",
       icon: <FaComments />,
+      path: "/dashboard/UserComments",
     },
     {
       id: "ticket-management",
       name: "مدیریت پیام ها/ تیکت ها",
       icon: <FaEnvelope />,
+      path: "/dashboard/TicketManagement",
     },
     { id: "general-settings", name: "تنظیمات عمومی سایت", icon: <FaCogs /> },
   ];
@@ -81,7 +99,6 @@ const InnerDashboard = () => {
   const handleMenuItemClick = (item) => {
     setActiveItem(item.id);
 
-    // اگر آیتم دارای مسیر بود، به آن مسیر هدایت کن
     if (item.path) {
       navigate(item.path);
     }
@@ -89,7 +106,6 @@ const InnerDashboard = () => {
 
   return (
     <div className="w-72 h-screen bg-gradient-to-b from-gray-50 to-gray-100 flex flex-col font-sans shadow-xl">
-      {/* Profile Section */}
       <div className="flex flex-col items-center justify-center p-8 text-center bg-gradient-to-r from-blue-500 to-indigo-600 text-white rounded-b-3xl shadow-lg">
         <div className="relative mb-4">
           <div className="w-28 h-28 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center overflow-hidden border-4 border-white/30 shadow-lg">
@@ -133,7 +149,6 @@ const InnerDashboard = () => {
         <p className="text-blue-100 text-sm mt-1">مدیریت حساب خود</p>
       </div>
 
-      {/* Menu Section */}
       <nav className="flex-1 p-6 overflow-y-auto">
         <ul className="space-y-2">
           {menuItems.map((item) => (

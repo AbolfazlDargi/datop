@@ -1,54 +1,83 @@
 import { useState, useRef, useEffect } from "react";
-import axios from "axios";
+import { useAuth } from "../../../context/AuthContext";
+import api from "../../../../api/axiosInstance";
 
 const ArticleForm = ({ article, onDelete }) => {
   const isEditMode = !!article;
-
   const [formData, setFormData] = useState({
     title: "",
     body: "",
-    tags: [],
     main_cat_slug: "",
     draft: 0,
     images: [],
+    files: [],
     share_post: 1,
+    tags: [],
     tags_list: [],
   });
-
   const [selectedImages, setSelectedImages] = useState([]);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [tags, setTags] = useState([]);
-
+  const { token, isAuthenticated } = useAuth();
   const [contentBlocks, setContentBlocks] = useState([
     { type: "featured-image", id: "featured-image" },
     { type: "text", id: "body", content: "" },
   ]);
-
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [response, setResponse] = useState(null);
   const [error, setError] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showBlockSelector, setShowBlockSelector] = useState(false);
-
   const [categories, setCategories] = useState([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
 
-  // Ref برای دسترسی به عناصر DOM
   const fileInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const tagsInputRef = useRef(null);
 
-  // useEffect برای دریافت دسته‌بندی‌ها
+  useEffect(() => {
+    const requestInterceptor = api.interceptors.request.use(
+      (config) => {
+        if (token && isAuthenticated) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+      },
+      (error) => {
+        return Promise.reject(error);
+      }
+    );
+    const responseInterceptor = api.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        if (error.response?.status === 401) {
+          localStorage.removeItem("authToken");
+          localStorage.removeItem("userData");
+          window.location.href = "/login";
+        }
+        return Promise.reject(error);
+      }
+    );
+    return () => {
+      api.interceptors.request.eject(requestInterceptor);
+      api.interceptors.response.eject(responseInterceptor);
+    };
+  }, [token, isAuthenticated]);
+
   useEffect(() => {
     const fetchCategories = async () => {
+      if (!isAuthenticated) {
+        console.log("کاربر احراز هویت نشده است");
+        return;
+      }
       setLoadingCategories(true);
       try {
-        const response = await axios.get(
-          "https://m8w.ir/api/v1/datop.ir/category/"
+        const response = await api.post(
+          "/category/",
+          {}
         );
         console.log("Categories response:", response.data);
-
         if (
           response.data &&
           response.data.status &&
@@ -58,40 +87,36 @@ const ArticleForm = ({ article, onDelete }) => {
         } else {
           console.error("Invalid categories response format");
           setCategories([
-            { id: "backpacks", title: "کوله پشتی" },
-            { id: "bags", title: "کیف" },
-            { id: "wallets", title: "کیف پول" },
-            { id: "accessories", title: "اکسسوری" },
+            { id: "main", title: "اصلی" },
+            { id: "sub", title: "فرعی" },
           ]);
         }
       } catch (error) {
         console.error("Error fetching categories:", error);
-        // در صورت خطا، دسته‌بندی‌های پیش‌فرض را تنظیم کنید
         setCategories([
-          { id: "backpacks", title: "کوله پشتی" },
-          { id: "bags", title: "کیف" },
-          { id: "wallets", title: "کیف پول" },
-          { id: "accessories", title: "اکسسوری" },
+          { id: "main", title: "اصلی" },
+          { id: "sub", title: "فرعی" },
         ]);
       } finally {
         setLoadingCategories(false);
       }
     };
+    if (isAuthenticated) {
+      fetchCategories();
+    }
+  }, [isAuthenticated, token]);
 
-    fetchCategories();
-  }, []);
-
-  // پر کردن فرم با داده‌های مقاله در حالت ویرایش
   useEffect(() => {
     if (isEditMode && article) {
       setFormData({
         title: article.title || "",
         body: article.body || "",
-        tags: article.tags || [],
         main_cat_slug: article.main_cat_slug || "",
         draft: article.draft || 0,
         images: article.images || [],
+        files: article.files || [],
         share_post: article.share_post || 1,
+        tags: article.tags || [],
         tags_list: article.tags_list || [],
       });
       if (article.tags_list) {
@@ -100,7 +125,6 @@ const ArticleForm = ({ article, onDelete }) => {
     }
   }, [isEditMode, article]);
 
-  // مدیریت تغییرات فیلدهای فرم
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
@@ -109,29 +133,39 @@ const ArticleForm = ({ article, onDelete }) => {
     }));
   };
 
-  // تابع برای آپلود فایل به سرور
   const uploadFile = async (file) => {
+    if (!isAuthenticated) {
+      throw new Error("کاربر احراز هویت نشده است");
+    }
     const formData = new FormData();
     formData.append("file", file);
     try {
-      const response = await axios.post(
-        "https://m8w.ir/api/v1/datop.ir/upload/",
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
+      const response = await api.post("/upload/", formData, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      });
+      console.log("Upload response:", response.data);
+      if (response.data && response.data.status) {
+        const fileUrl = `${response.data.file}`;
+        if (fileUrl) {
+          return fileUrl;
+        } else {
+          console.error(
+            "Complete response data:",
+            JSON.stringify(response.data)
+          );
+          throw new Error("URL فایل آپلود شده در پاسخ سرور یافت نشد");
         }
-      );
-      // فرض می‌کنیم پاسخ شامل آدرس فایل آپلود شده است
-      return response.data.url;
+      } else {
+        throw new Error("پاسخ سرور نامعتبر است");
+      }
     } catch (error) {
       console.error("Error uploading file:", error);
       throw error;
     }
   };
 
-  // مدیریت آپلود تصاویر
   const handleImageUpload = (e) => {
     const files = e.target.files;
     if (!files.length) return;
@@ -144,15 +178,14 @@ const ArticleForm = ({ article, onDelete }) => {
         file: file,
         preview: URL.createObjectURL(file),
         name: file.name,
-        uploaded: false, // وضعیت آپلود
-        url: null, // آدرس فایل پس از آپلود
+        uploaded: false,
+        url: null,
       });
     }
     setSelectedImages((prev) => [...prev, ...newImages]);
     e.target.value = "";
   };
 
-  // مدیریت آپلود فایل‌ها
   const handleFileUpload = (e) => {
     const files = e.target.files;
     if (!files.length) return;
@@ -164,25 +197,22 @@ const ArticleForm = ({ article, onDelete }) => {
         id: fileId,
         file: file,
         name: file.name,
-        uploaded: false, // وضعیت آپلود
-        url: null, // آدرس فایل پس از آپلود
+        uploaded: false,
+        url: null,
       });
     }
     setSelectedFiles((prev) => [...prev, ...newFiles]);
     e.target.value = "";
   };
 
-  // حذف تصویر آپلود شده
   const removeImage = (id) => {
     setSelectedImages((prev) => prev.filter((img) => img.id !== id));
   };
 
-  // حذف فایل آپلود شده
   const removeFile = (id) => {
     setSelectedFiles((prev) => prev.filter((file) => file.id !== id));
   };
 
-  // مدیریت افزودن تگ
   const handleTagsKeyDown = (e) => {
     if (e.key === "," || e.key === "Enter") {
       e.preventDefault();
@@ -194,12 +224,10 @@ const ArticleForm = ({ article, onDelete }) => {
     }
   };
 
-  // حذف تگ
   const removeTag = (tagText) => {
     setTags((prev) => prev.filter((tag) => tag !== tagText));
   };
 
-  // افزودن بلوک محتوایی جدید
   const addContentBlock = (type) => {
     const newBlock = {
       type,
@@ -217,17 +245,31 @@ const ArticleForm = ({ article, onDelete }) => {
       newBlock.text = "";
       newBlock.url = "";
       newBlock.caption = "";
+    } else if (type === "gallery") {
+      newBlock.images = [];
+      newBlock.caption = "";
+    } else if (type === "video") {
+      newBlock.url = "";
+      newBlock.caption = "";
+    } else if (type === "table") {
+      newBlock.headers = [];
+      newBlock.rows = [];
+      newBlock.caption = "";
+    } else if (type === "testimonial") {
+      newBlock.content = "";
+      newBlock.author = "";
+    } else if (type === "map") {
+      newBlock.url = "";
+      newBlock.caption = "";
     }
     setContentBlocks((prev) => [...prev, newBlock]);
     setShowBlockSelector(false);
   };
 
-  // حذف بلوک محتوایی
   const removeContentBlock = (id) => {
     setContentBlocks((prev) => prev.filter((block) => block.id !== id));
   };
 
-  // مدیریت تغییرات در بلوک‌های محتوایی
   const handleContentBlockChange = (id, field, value) => {
     setContentBlocks((prev) =>
       prev.map((block) =>
@@ -249,7 +291,6 @@ const ArticleForm = ({ article, onDelete }) => {
     });
   };
 
-  // مدیریت آپلود فایل در بلوک محتوایی
   const handleBlockFileUpload = (e, blockId) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -261,17 +302,46 @@ const ArticleForm = ({ article, onDelete }) => {
     });
   };
 
-  // حذف تصویر از بلوک محتوایی
+  const handleGalleryImagesUpload = (e, blockId) => {
+    const files = e.target.files;
+    if (!files.length) return;
+    const block = contentBlocks.find((b) => b.id === blockId);
+    const existingImages = block.images || [];
+    const newImages = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const imageId = Date.now() + "-" + Math.floor(Math.random() * 1000);
+      newImages.push({
+        id: imageId,
+        file: file,
+        preview: URL.createObjectURL(file),
+        name: file.name,
+        uploaded: false,
+        url: null,
+      });
+    }
+    handleContentBlockChange(blockId, "images", [
+      ...existingImages,
+      ...newImages,
+    ]);
+    e.target.value = "";
+  };
+
   const removeBlockImage = (blockId) => {
     handleContentBlockChange(blockId, "image", null);
   };
 
-  // حذف فایل از بلوک محتوایی
   const removeBlockFile = (blockId) => {
     handleContentBlockChange(blockId, "file", null);
   };
 
-  // تابع برای قالب‌بندی متن در ویرایشگر
+  const removeGalleryImage = (blockId, imageId) => {
+    const block = contentBlocks.find((b) => b.id === blockId);
+    if (!block || !block.images) return;
+    const updatedImages = block.images.filter((img) => img.id !== imageId);
+    handleContentBlockChange(blockId, "images", updatedImages);
+  };
+
   const formatText = (command) => {
     document.execCommand(command, false, null);
     if (command === "createLink") {
@@ -288,213 +358,401 @@ const ArticleForm = ({ article, onDelete }) => {
     }
   };
 
-  // مدیریت ارسال فرم
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      setError("لطفاً ابتدا وارد سیستم شوید");
+      return;
+    }
     setLoading(true);
     setUploading(true);
     setError(null);
-
     try {
-      // مرحله 1: آپلود تصاویر اصلی مقاله (اسلایدر)
       const uploadedImages = [];
       for (const image of selectedImages) {
         if (!image.uploaded) {
-          const url = await uploadFile(image.file);
-          uploadedImages.push({
-            ...image,
-            uploaded: true,
-            url,
-          });
+          try {
+            const url = await uploadFile(image.file);
+            uploadedImages.push({
+              ...image,
+              uploaded: true,
+              url,
+            });
+          } catch (error) {
+            console.error("Error uploading image:", error);
+            throw new Error(
+              `خطا در آپلود تصویر ${image.name}: ${error.message}`
+            );
+          }
         } else {
           uploadedImages.push(image);
         }
       }
       setSelectedImages(uploadedImages);
 
-      // مرحله 2: آپلود فایل‌های ضمیمه
       const uploadedFiles = [];
       for (const file of selectedFiles) {
         if (!file.uploaded) {
-          const url = await uploadFile(file.file);
-          uploadedFiles.push({
-            ...file,
-            uploaded: true,
-            url,
-          });
+          try {
+            const url = await uploadFile(file.file);
+            uploadedFiles.push({
+              ...file,
+              uploaded: true,
+              url,
+            });
+          } catch (error) {
+            console.error("Error uploading file:", error);
+            throw new Error(`خطا در آپلود فایل ${file.name}: ${error.message}`);
+          }
         } else {
           uploadedFiles.push(file);
         }
       }
       setSelectedFiles(uploadedFiles);
 
-      // مرحله 3: آپلود تصاویر و فایل‌های داخل بلوک‌های محتوایی
       const updatedContentBlocks = [...contentBlocks];
       for (let i = 0; i < updatedContentBlocks.length; i++) {
         const block = updatedContentBlocks[i];
-
-        // آپلود تصویر در بلوک‌های تصویری
         if (block.type === "image" && block.image && !block.image.uploaded) {
-          const url = await uploadFile(block.image.file);
-          updatedContentBlocks[i] = {
-            ...block,
-            image: {
-              ...block.image,
-              uploaded: true,
-              url,
-            },
-          };
+          try {
+            const url = await uploadFile(block.image.file);
+            updatedContentBlocks[i] = {
+              ...block,
+              image: {
+                ...block.image,
+                uploaded: true,
+                url,
+              },
+            };
+          } catch (error) {
+            console.error("Error uploading block image:", error);
+            throw new Error(`خطا در آپلود تصویر بلوک: ${error.message}`);
+          }
         }
-
-        // آپلود فایل در بلوک‌های فایلی
+        if (
+          block.type === "featured-image" &&
+          block.image &&
+          !block.image.uploaded
+        ) {
+          try {
+            const url = await uploadFile(block.image.file);
+            updatedContentBlocks[i] = {
+              ...block,
+              image: {
+                ...block.image,
+                uploaded: true,
+                url,
+              },
+            };
+          } catch (error) {
+            console.error("Error uploading featured image:", error);
+            throw new Error(`خطا در آپلود تصویر شاخص: ${error.message}`);
+          }
+        }
         if (block.type === "file" && block.file && !block.file.uploaded) {
-          const url = await uploadFile(block.file.file);
+          try {
+            const url = await uploadFile(block.file.file);
+            updatedContentBlocks[i] = {
+              ...block,
+              file: {
+                ...block.file,
+                uploaded: true,
+                url,
+              },
+            };
+          } catch (error) {
+            console.error("Error uploading block file:", error);
+            throw new Error(`خطا در آپلود فایل بلوک: ${error.message}`);
+          }
+        }
+        if (block.type === "gallery" && block.images) {
+          const updatedImages = [];
+          for (const image of block.images) {
+            if (!image.uploaded) {
+              try {
+                const url = await uploadFile(image.file);
+                updatedImages.push({
+                  ...image,
+                  uploaded: true,
+                  url,
+                });
+              } catch (error) {
+                console.error("Error uploading gallery image:", error);
+                throw new Error(`خطا در آپلود تصویر گالری: ${error.message}`);
+              }
+            } else {
+              updatedImages.push(image);
+            }
+          }
           updatedContentBlocks[i] = {
             ...block,
-            file: {
-              ...block.file,
-              uploaded: true,
-              url,
-            },
+            images: updatedImages,
           };
         }
       }
       setContentBlocks(updatedContentBlocks);
 
-      // مرحله 4: آماده‌سازی محتوای HTML مقاله
-      let htmlContent = "";
-
-      // افزودن تصویر شاخص اگر وجود داشته باشد
-      const featuredImageBlock = updatedContentBlocks.find(
-        (block) => block.type === "featured-image"
-      );
-      if (featuredImageBlock && featuredImageBlock.image) {
-        htmlContent += `<figure>
-          <img src="${featuredImageBlock.image.url}" alt="${
-          featuredImageBlock.caption || ""
-        }" />
-          ${
-            featuredImageBlock.caption
-              ? `<figcaption>${featuredImageBlock.caption}</figcaption>`
-              : ""
-          }
-        </figure>`;
-      }
-
-      // افزودن محتوای متنی اصلی
-      const textBlock = updatedContentBlocks.find(
-        (block) => block.id === "body"
-      );
-      if (textBlock && textBlock.content) {
-        htmlContent += `<div class="article-body">${textBlock.content}</div>`;
-      }
-
-      // افزودن بلوک‌های اضافی
+      let htmlContent = '<div class="article-container">';
       for (const block of updatedContentBlocks) {
-        if (block.type === "featured-image" || block.id === "body") continue;
-
         switch (block.type) {
-          case "image":
+          case "featured-image":
             if (block.image) {
-              htmlContent += `<figure class="content-block-image">
-                <img src="${block.image.url}" alt="${block.caption || ""}" />
-                ${
-                  block.caption
-                    ? `<figcaption>${block.caption}</figcaption>`
-                    : ""
-                }
-              </figure>`;
+              htmlContent += `
+              <section class="featured-image-block">
+                <figure class="main-featured-image">
+                  <img src="${block.image.url}" alt="${
+                block.caption || ""
+              }" class="img-responsive">
+                  ${
+                    block.caption
+                      ? `<figcaption>${block.caption}</figcaption>`
+                      : ""
+                  }
+                </figure>
+              </section>
+            `;
             }
             break;
           case "text":
             if (block.content) {
-              htmlContent += `<div class="content-block-text">${block.content}</div>`;
+              htmlContent += `
+              <section class="text-block">
+                <div class="text-content">
+                  ${block.content}
+                </div>
+              </section>
+            `;
+            }
+            break;
+          case "image":
+            if (block.image) {
+              htmlContent += `
+              <section class="image-block">
+                <figure>
+                  <img src="${block.image.url}" alt="${
+                block.caption || ""
+              }" class="img-responsive">
+                  ${
+                    block.caption
+                      ? `<figcaption>${block.caption}</figcaption>`
+                      : ""
+                  }
+                </figure>
+              </section>
+            `;
+            }
+            break;
+          case "gallery":
+            if (block.images && block.images.length > 0) {
+              htmlContent += `
+              <section class="gallery-block">
+                <div class="gallery-grid">
+            `;
+              for (const image of block.images) {
+                htmlContent += `
+                <div class="gallery-item">
+                  <img src="${image.url}" alt="${image.name}" class="img-responsive">
+                  <p>${image.name}</p>
+                </div>
+              `;
+              }
+              htmlContent += `
+                </div>
+                ${
+                  block.caption
+                    ? `<p class="gallery-caption">${block.caption}</p>`
+                    : ""
+                }
+              </section>
+            `;
             }
             break;
           case "file":
             if (block.file) {
-              htmlContent += `<div class="content-block-file">
-                <a href="${block.file.url}" target="_blank" download="${
+              htmlContent += `
+              <section class="download-block">
+                <div class="download-card">
+                  <i class="fas fa-file"></i>
+                  <h4>${block.caption || block.file.name}</h4>
+                  <a href="${
+                    block.file.url
+                  }" class="download-btn" target="_blank" download="${
                 block.file.name
-              }">
-                  ${block.caption || block.file.name}
-                </a>
-              </div>`;
+              }">دانلود فایل</a>
+                </div>
+              </section>
+            `;
             }
             break;
           case "button":
             if (block.text && block.url) {
-              htmlContent += `<div class="content-block-button">
-                <a href="${block.url}" class="article-button" target="_blank">
-                  ${block.text}
-                </a>
+              htmlContent += `
+              <section class="cta-buttons-block">
+                <div class="cta-button-group">
+                  <a href="${
+                    block.url
+                  }" class="btn btn-primary" target="_blank">${block.text}</a>
+                  ${
+                    block.caption
+                      ? `<p class="button-caption">${block.caption}</p>`
+                      : ""
+                  }
+                </div>
+              </section>
+            `;
+            }
+            break;
+          case "video":
+            if (block.url) {
+              const youtubeMatch = block.url.match(
+                /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\n?#]+)/
+              );
+              const videoId = youtubeMatch ? youtubeMatch[1] : "";
+              if (videoId) {
+                htmlContent += `
+                <section class="video-block">
+                  <div class="video-wrapper">
+                    <iframe width="560" height="315" src="https://www.youtube.com/embed/${videoId}" frameborder="0" allowfullscreen></iframe>
+                    ${block.caption ? `<p>${block.caption}</p>` : ""}
+                  </div>
+                </section>
+              `;
+              }
+            }
+            break;
+          case "table":
+            if (
+              block.headers &&
+              block.headers.length > 0 &&
+              block.rows &&
+              block.rows.length > 0
+            ) {
+              htmlContent += `
+              <section class="comparison-block">
+                <table class="product-comparison">
+                  <thead>
+                    <tr>
+            `;
+              for (const header of block.headers) {
+                htmlContent += `<th>${header}</th>`;
+              }
+              htmlContent += `
+                    </tr>
+                  </thead>
+                  <tbody>
+            `;
+              for (const row of block.rows) {
+                htmlContent += `<tr>`;
+                for (const cell of row) {
+                  htmlContent += `<td>${cell}</td>`;
+                }
+                htmlContent += `</tr>`;
+              }
+              htmlContent += `
+                  </tbody>
+                </table>
                 ${
                   block.caption
-                    ? `<div class="button-caption">${block.caption}</div>`
+                    ? `<p class="table-caption">${block.caption}</p>`
                     : ""
                 }
-              </div>`;
+              </section>
+            `;
+            }
+            break;
+          case "testimonial":
+            if (block.content) {
+              htmlContent += `
+              <section class="testimonials-block">
+                <div class="testimonial">
+                  <blockquote>
+                    <p>${block.content}</p>
+                    ${block.author ? `<footer>- ${block.author}</footer>` : ""}
+                  </blockquote>
+                </div>
+              </section>
+            `;
+            }
+            break;
+          case "map":
+            if (block.url) {
+              htmlContent += `
+              <section class="map-block">
+                <div class="map-container">
+                  <iframe src="${
+                    block.url
+                  }" width="100%" height="300" frameborder="0"></iframe>
+                  ${block.caption ? `<p>${block.caption}</p>` : ""}
+                </div>
+              </section>
+            `;
             }
             break;
         }
       }
+      htmlContent += "</div>";
 
-      // مرحله 5: آماده‌سازی داده‌های نهایی برای ارسال
       const payload = {
         title: formData.title,
-        body: htmlContent, // محتوای HTML کامل مقاله
+        body: htmlContent,
         main_cat_slug: formData.main_cat_slug,
         draft: formData.draft,
+        images: uploadedImages.map((img) => img.url),
+        files: uploadedFiles.map((file) => file.url),
         share_post: formData.share_post,
+        tags: tags,
         tags_list: tags,
-        images: uploadedImages.map((img) => img.url), // آدرس‌های تصاویر آپلود شده
+        price: 0, 
+        InStock: 100, 
+        stock: 100, 
+        offer: 0, 
+        product_type: 1, 
+        customSettings: [], 
+        types: [], 
       };
 
-      // در حالت ویرایش، شناسه مقاله را هم ارسال می‌کنیم
       if (isEditMode) {
         payload.id = article.id;
       }
 
-      const res = await axios.post(
-        "https://m8w.ir/api/v1/datop.ir/articles/",
-        payload,
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-        }
-      );
-
+      console.log("Sending payload:", payload);
+      const res = await api.post("articles/", payload);
+      console.log("Response:", res.data);
       setResponse(res.data);
     } catch (err) {
       console.error("Error submitting form:", err);
-      setError(err.response?.data?.detail || "خطا در ارسال درخواست");
+      if (err.response) {
+        const errorMessage =
+          err.response.data?.detail ||
+          err.response.data?.message ||
+          `خطای سرور: ${err.response.status}`;
+        setError(errorMessage);
+      } else if (err.request) {
+        setError(
+          "خطا در ارتباط با سرور. لطفاً اتصال اینترنت خود را بررسی کنید."
+        );
+      } else {
+        setError("خطا در ارسال درخواست: " + err.message);
+      }
     } finally {
       setLoading(false);
       setUploading(false);
     }
   };
 
-  // مدیریت حذف مقاله
   const handleDelete = async () => {
     if (!article || !article.id) return;
-
+    if (!isAuthenticated) {
+      setError("لطفاً ابتدا وارد سیستم شوید");
+      return;
+    }
     setDeleteLoading(true);
     setError(null);
-
     try {
-      const res = await axios.post(
-        "https://m8w.ir/api/v1/datop.ir/articles/",
-        { id: article.id, delete: true },
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-        }
-      );
-
+      const res = await api.post("articles/", {
+        id: article.id,
+        delete: true,
+      });
       if (res.data.status) {
         if (onDelete) {
           onDelete(article.id);
@@ -502,11 +760,46 @@ const ArticleForm = ({ article, onDelete }) => {
         alert("مقاله با موفقیت حذف شد");
       }
     } catch (err) {
-      setError(err.response?.data?.detail || "خطا در حذف مقاله");
+      console.error("Error deleting article:", err);
+      if (err.response) {
+        const errorMessage =
+          err.response.data?.detail ||
+          err.response.data?.message ||
+          `خطای سرور: ${err.response.status}`;
+        setError(errorMessage);
+      } else if (err.request) {
+        setError(
+          "خطا در ارتباط با سرور. لطفاً اتصال اینترنت خود را بررسی کنید."
+        );
+      } else {
+        setError("خطا در حذف مقاله: " + err.message);
+      }
     } finally {
       setDeleteLoading(false);
     }
   };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-gray-50 py-8 px-4">
+        <div className="max-w-4xl mx-auto">
+          <div className="bg-white rounded-lg shadow-md p-8 text-center">
+            <h2 className="text-2xl font-bold text-gray-800 mb-4">
+              دسترسی غیرمجاز
+            </h2>
+            <p className="text-gray-600 mb-6">
+              برای مدیریت مقالات، لطفاً وارد سیستم شوید.
+            </p>
+            <button
+              onClick={() => (window.location.href = "/login")}
+              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+              ورود به سیستم
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -523,11 +816,9 @@ const ArticleForm = ({ article, onDelete }) => {
               : "فرم زیر را برای ثبت مقاله جدید پر کنید"}
           </p>
         </div>
-
         <div className="bg-white rounded-xl shadow-lg overflow-hidden">
           <div className="p-6">
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* عنوان مقاله */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   عنوان مقاله
@@ -543,13 +834,12 @@ const ArticleForm = ({ article, onDelete }) => {
                 />
               </div>
 
-              {/* تصاویر مقاله (اسلایدر) */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   تصاویر اسلایدر مقاله
                 </label>
                 <p className="text-sm text-gray-500 mb-2">
-                  این تصاویر در اسلایدر اصلی مقاله نمایش داده خواهند شد
+                  این تصاویر در اسلایدر بالای مقاله نمایش داده خواهند شد
                 </p>
                 <div className="space-y-3">
                   <button
@@ -569,7 +859,6 @@ const ArticleForm = ({ article, onDelete }) => {
                     </svg>
                     انتخاب تصاویر اسلایدر
                   </button>
-
                   <input
                     type="file"
                     ref={imageInputRef}
@@ -578,7 +867,6 @@ const ArticleForm = ({ article, onDelete }) => {
                     accept="image/*"
                     className="hidden"
                   />
-
                   {selectedImages.length > 0 && (
                     <div className="flex flex-wrap gap-3 mt-2">
                       {selectedImages.map((image) => (
@@ -611,7 +899,6 @@ const ArticleForm = ({ article, onDelete }) => {
                 </div>
               </div>
 
-              {/* دسته‌بندی اصلی */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   دسته‌بندی اصلی
@@ -637,7 +924,6 @@ const ArticleForm = ({ article, onDelete }) => {
                 )}
               </div>
 
-              {/* محتوای مقاله */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   محتوای مقاله
@@ -647,7 +933,6 @@ const ArticleForm = ({ article, onDelete }) => {
                     <div
                       key={block.id}
                       className="border border-gray-300 rounded-lg p-4 relative">
-                      {/* دکمه‌های عملیات بلوک */}
                       <div className="absolute top-2 left-2 flex gap-1">
                         <button
                           type="button"
@@ -667,8 +952,6 @@ const ArticleForm = ({ article, onDelete }) => {
                           </svg>
                         </button>
                       </div>
-
-                      {/* محتوای بلوک بر اساس نوع */}
                       {block.type === "featured-image" && (
                         <div className="space-y-3">
                           <div className="flex items-center gap-2">
@@ -697,7 +980,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               انتخاب تصویر شاخص
                             </button>
                           </div>
-
                           {block.image && (
                             <div className="relative w-32 h-32 border border-gray-300 rounded-lg overflow-hidden">
                               <img
@@ -721,7 +1003,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               </div>
                             </div>
                           )}
-
                           <input
                             type="text"
                             value={block.caption || ""}
@@ -737,10 +1018,8 @@ const ArticleForm = ({ article, onDelete }) => {
                           />
                         </div>
                       )}
-
                       {block.type === "text" && (
                         <div className="space-y-3">
-                          {/* نوار ابزار ویرایشگر */}
                           <div className="flex flex-wrap gap-1 p-2 bg-gray-100 rounded-lg">
                             <button
                               type="button"
@@ -822,7 +1101,7 @@ const ArticleForm = ({ article, onDelete }) => {
                                 fill="currentColor">
                                 <path
                                   fillRule="evenodd"
-                                  d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+                                  d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
                                   clipRule="evenodd"
                                 />
                               </svg>
@@ -862,8 +1141,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               </svg>
                             </button>
                           </div>
-
-                          {/* محتوای ویرایشگر */}
                           <div
                             contentEditable
                             suppressContentEditableWarning
@@ -879,7 +1156,6 @@ const ArticleForm = ({ article, onDelete }) => {
                           />
                         </div>
                       )}
-
                       {block.type === "image" && (
                         <div className="space-y-3">
                           <div className="flex items-center gap-2">
@@ -908,7 +1184,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               انتخاب تصویر
                             </button>
                           </div>
-
                           {block.image && (
                             <div className="relative w-32 h-32 border border-gray-300 rounded-lg overflow-hidden">
                               <img
@@ -932,7 +1207,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               </div>
                             </div>
                           )}
-
                           <input
                             type="text"
                             value={block.caption || ""}
@@ -948,7 +1222,81 @@ const ArticleForm = ({ article, onDelete }) => {
                           />
                         </div>
                       )}
-
+                      {block.type === "gallery" && (
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const input = document.createElement("input");
+                                input.type = "file";
+                                input.accept = "image/*";
+                                input.multiple = true;
+                                input.onchange = (e) =>
+                                  handleGalleryImagesUpload(e, block.id);
+                                input.click();
+                              }}
+                              className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors">
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                className="h-5 w-5"
+                                viewBox="0 0 20 20"
+                                fill="currentColor">
+                                <path
+                                  fillRule="evenodd"
+                                  d="M4 5a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1.586a1 1 0 01-.707-.293l-1.121-1.121A2 2 0 0011.172 3H8.828a2 2 0 00-1.414.586L6.293 4.707A1 1 0 015.586 5H4zm6 9a3 3 0 100-6 3 3 0 000 6z"
+                                  clipRule="evenodd"
+                                />
+                              </svg>
+                              افزودن تصاویر به گالری
+                            </button>
+                          </div>
+                          {block.images && block.images.length > 0 && (
+                            <div className="flex flex-wrap gap-3 mt-2">
+                              {block.images.map((image) => (
+                                <div
+                                  key={image.id}
+                                  className="relative w-24 h-24 border border-gray-300 rounded-lg overflow-hidden">
+                                  <img
+                                    src={image.preview}
+                                    alt="Preview"
+                                    className="w-full h-full object-cover"
+                                  />
+                                  {image.uploaded && (
+                                    <div className="absolute top-0 right-0 bg-green-500 text-white text-xs px-1">
+                                      ✓
+                                    </div>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      removeGalleryImage(block.id, image.id)
+                                    }
+                                    className="absolute top-1 left-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center hover:bg-red-600">
+                                    ×
+                                  </button>
+                                  <div className="text-xs text-center p-1 truncate">
+                                    {image.name}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <input
+                            type="text"
+                            value={block.caption || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "caption",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="توضیحات گالری"
+                          />
+                        </div>
+                      )}
                       {block.type === "file" && (
                         <div className="space-y-3">
                           <div className="flex items-center gap-2">
@@ -976,7 +1324,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               انتخاب فایل
                             </button>
                           </div>
-
                           {block.file && (
                             <div className="relative w-32 h-32 border border-gray-300 rounded-lg overflow-hidden flex flex-col items-center justify-center">
                               <svg
@@ -1006,7 +1353,6 @@ const ArticleForm = ({ article, onDelete }) => {
                               </div>
                             </div>
                           )}
-
                           <input
                             type="text"
                             value={block.caption || ""}
@@ -1022,7 +1368,6 @@ const ArticleForm = ({ article, onDelete }) => {
                           />
                         </div>
                       )}
-
                       {block.type === "button" && (
                         <div className="space-y-3">
                           <input
@@ -1038,7 +1383,6 @@ const ArticleForm = ({ article, onDelete }) => {
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                             placeholder="متن دکمه"
                           />
-
                           <input
                             type="text"
                             value={block.url || ""}
@@ -1052,11 +1396,9 @@ const ArticleForm = ({ article, onDelete }) => {
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                             placeholder="لینک دکمه (https://...)"
                           />
-
                           <div className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg">
                             {block.text || "پیش‌نمایش دکمه"}
                           </div>
-
                           <input
                             type="text"
                             value={block.caption || ""}
@@ -1072,10 +1414,165 @@ const ArticleForm = ({ article, onDelete }) => {
                           />
                         </div>
                       )}
+                      {block.type === "video" && (
+                        <div className="space-y-3">
+                          <input
+                            type="text"
+                            value={block.url || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "url",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="لینک ویدیو (YouTube)"
+                          />
+                          <input
+                            type="text"
+                            value={block.caption || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "caption",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="توضیحات ویدیو"
+                          />
+                        </div>
+                      )}
+                      {block.type === "table" && (
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              سربرگ‌های جدول (با کاما جدا کنید)
+                            </label>
+                            <input
+                              type="text"
+                              value={
+                                block.headers ? block.headers.join(", ") : ""
+                              }
+                              onChange={(e) =>
+                                handleContentBlockChange(
+                                  block.id,
+                                  "headers",
+                                  e.target.value.split(",").map((h) => h.trim())
+                                )
+                              }
+                              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                              placeholder="ستون ۱, ستون ۲, ستون ۳"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              سطرهای جدول (هر سطر در یک خط و ستون‌ها با کاما جدا
+                              شوند)
+                            </label>
+                            <textarea
+                              value={
+                                block.rows
+                                  ? block.rows
+                                      .map((row) => row.join(", "))
+                                      .join("\n")
+                                  : ""
+                              }
+                              onChange={(e) => {
+                                const rows = e.target.value
+                                  .split("\n")
+                                  .map((row) =>
+                                    row.split(",").map((cell) => cell.trim())
+                                  );
+                                handleContentBlockChange(
+                                  block.id,
+                                  "rows",
+                                  rows
+                                );
+                              }}
+                              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                              placeholder="مقدار ۱, مقدار ۲, مقدار ۳"
+                              rows={4}
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            value={block.caption || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "caption",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="توضیحات جدول"
+                          />
+                        </div>
+                      )}
+                      {block.type === "testimonial" && (
+                        <div className="space-y-3">
+                          <textarea
+                            value={block.content || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "content",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="متن نظر"
+                            rows={3}
+                          />
+                          <input
+                            type="text"
+                            value={block.author || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "author",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="نام نویسنده نظر"
+                          />
+                        </div>
+                      )}
+                      {block.type === "map" && (
+                        <div className="space-y-3">
+                          <input
+                            type="text"
+                            value={block.url || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "url",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="لینک نقشه گوگل"
+                          />
+                          <input
+                            type="text"
+                            value={block.caption || ""}
+                            onChange={(e) =>
+                              handleContentBlockChange(
+                                block.id,
+                                "caption",
+                                e.target.value
+                              )
+                            }
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            placeholder="توضیحات نقشه"
+                          />
+                        </div>
+                      )}
                     </div>
                   ))}
-
-                  {/* دکمه افزودن بلوک جدید */}
                   <div className="flex justify-center relative">
                     <button
                       type="button"
@@ -1094,7 +1591,6 @@ const ArticleForm = ({ article, onDelete }) => {
                       </svg>
                       افزودن بلوک جدید
                     </button>
-
                     {showBlockSelector && (
                       <div className="absolute top-full mt-2 bg-white border border-gray-300 rounded-lg shadow-lg z-10 w-48">
                         <button
@@ -1133,6 +1629,23 @@ const ArticleForm = ({ article, onDelete }) => {
                         </button>
                         <button
                           type="button"
+                          onClick={() => addContentBlock("gallery")}
+                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100 text-right">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="h-5 w-5"
+                            viewBox="0 0 20 20"
+                            fill="currentColor">
+                            <path
+                              fillRule="evenodd"
+                              d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2h-5L9 2H4zm12 12H4l4-8 3 6 2-4 3 6z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          گالری تصاویر
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => addContentBlock("file")}
                           className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100 text-right">
                           <svg
@@ -1165,13 +1678,80 @@ const ArticleForm = ({ article, onDelete }) => {
                           </svg>
                           دکمه
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => addContentBlock("video")}
+                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100 text-right">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="h-5 w-5"
+                            viewBox="0 0 20 20"
+                            fill="currentColor">
+                            <path
+                              fillRule="evenodd"
+                              d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          ویدیو
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => addContentBlock("table")}
+                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100 text-right">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="h-5 w-5"
+                            viewBox="0 0 20 20"
+                            fill="currentColor">
+                            <path
+                              fillRule="evenodd"
+                              d="M5 4a1 1 0 00-1 1v10a1 1 0 001 1h10a1 1 0 001-1V5a1 1 0 00-1-1H5zm0 2h10v2H5V6zm0 4h10v2H5v-2zm0 4h10v2H5v-2z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          جدول
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => addContentBlock("testimonial")}
+                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100 text-right">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="h-5 w-5"
+                            viewBox="0 0 20 20"
+                            fill="currentColor">
+                            <path
+                              fillRule="evenodd"
+                              d="M18 13V5a2 2 0 00-2-2H4a2 2 0 00-2 2v8a2 2 0 002 2h3l3 3 3-3h3a2 2 0 002-2zM5 7a1 1 0 011-1h8a1 1 0 110 2H6a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H6z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          نظر مشتری
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => addContentBlock("map")}
+                          className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100 text-right">
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="h-5 w-5"
+                            viewBox="0 0 20 20"
+                            fill="currentColor">
+                            <path
+                              fillRule="evenodd"
+                              d="M12 1.586l-4 4v12.828l4-4V1.586zM3.707 3.293a1 1 0 00-1.414 0l-1 1a1 1 0 000 1.414l1.586 1.586a1 1 0 001.414 0l1-1a1 1 0 000-1.414L3.707 3.293zm14-.002a1 1 0 00-1.414 0l-1.586 1.585a1 1 0 000 1.414l1 1a1 1 0 001.414 0l1.586-1.585a1 1 0 000-1.414l-1-1z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                          نقشه
+                        </button>
                       </div>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* فایل‌های ضمیمه */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   فایل‌های ضمیمه
@@ -1194,7 +1774,6 @@ const ArticleForm = ({ article, onDelete }) => {
                     </svg>
                     انتخاب فایل‌ها
                   </button>
-
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -1202,7 +1781,6 @@ const ArticleForm = ({ article, onDelete }) => {
                     multiple
                     className="hidden"
                   />
-
                   {selectedFiles.length > 0 && (
                     <div className="flex flex-wrap gap-3 mt-2">
                       {selectedFiles.map((file) => (
@@ -1241,7 +1819,6 @@ const ArticleForm = ({ article, onDelete }) => {
                 </div>
               </div>
 
-              {/* تگ‌ها */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   برچسب‌ها
@@ -1253,7 +1830,6 @@ const ArticleForm = ({ article, onDelete }) => {
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="برچسب‌ها را وارد کنید (با کاما جدا کنید)"
                 />
-
                 {tags.length > 0 && (
                   <div className="flex flex-wrap gap-2 mt-2">
                     {tags.map((tag, index) => (
@@ -1273,7 +1849,22 @@ const ArticleForm = ({ article, onDelete }) => {
                 )}
               </div>
 
-              {/* دکمه‌های اقدام */}
+              <div className="flex items-center">
+                <input
+                  type="checkbox"
+                  id="draft"
+                  name="draft"
+                  checked={formData.draft === 1}
+                  onChange={handleChange}
+                  className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                />
+                <label
+                  htmlFor="draft"
+                  className="mr-2 block text-sm text-gray-700">
+                  ذخیره به عنوان پیش‌نویس
+                </label>
+              </div>
+
               <div className="flex flex-wrap gap-3 pt-4">
                 <button
                   type="submit"
@@ -1331,7 +1922,6 @@ const ArticleForm = ({ article, onDelete }) => {
                     "ذخیره مقاله"
                   )}
                 </button>
-
                 {isEditMode && (
                   <button
                     type="button"
@@ -1371,7 +1961,6 @@ const ArticleForm = ({ article, onDelete }) => {
               </div>
             </form>
 
-            {/* نمایش پیام‌های موفقیت و خطا */}
             {response && (
               <div className="mt-8 p-4 bg-green-50 border border-green-200 rounded-lg">
                 <h3 className="text-lg font-medium text-green-800 mb-2">
@@ -1380,18 +1969,22 @@ const ArticleForm = ({ article, onDelete }) => {
                     : "مقاله با موفقیت ثبت شد!"}
                 </h3>
                 <div className="text-sm text-green-700">
-                  <p>شناسه مقاله: {response.article.id}</p>
-                  <p>عنوان: {response.article.title}</p>
+                  <p>
+                    شناسه مقاله: {response.data?.id || response.article?.id}
+                  </p>
+                  <p>
+                    عنوان: {response.data?.title || response.article?.title}
+                  </p>
                   <p>
                     تاریخ انتشار:{" "}
-                    {new Date(response.article.publish_date).toLocaleString(
-                      "fa-IR"
-                    )}
+                    {new Date(
+                      response.data?.publish_date ||
+                        response.article?.publish_date
+                    ).toLocaleString("fa-IR")}
                   </p>
                 </div>
               </div>
             )}
-
             {error && (
               <div className="mt-8 p-4 bg-red-50 border border-red-200 rounded-lg">
                 <h3 className="text-lg font-medium text-red-800 mb-2">

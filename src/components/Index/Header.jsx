@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
-import axios from "axios";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import api from "../../api/axiosInstance"; // instance داینامیک
 
 const parseApiData = (str) => {
   if (!str || str === "None" || str === "[]") return null;
@@ -19,32 +19,19 @@ const HeaderWithLogo = () => {
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useAuth();
   const { colors } = useTheme();
+
   const [data, setData] = useState({
     name: "دیتاپ",
     headings: [],
-    colors: {
-      // Backgrounds: "#FFFFFF",
-      // Links: "#1E88E5",
-      // Hover: "#1565C0",
-      // Headings: "#FFFFFF",
-      // PrimaryButton: "#1976D2",
-      // ButtonTextPrimary: "#FFFFFF",
-      // Shadows: "rgba(0, 0, 0, 0.1)",
-      // TextPrimar: "#111111",
-    },
+    colors: {},
   });
 
-  // States for desktop dropdowns
-  const [activeDropdown, setActiveDropdown] = useState(null);
-  const [activeSportDropdown, setActiveSportDropdown] = useState(null);
-
-  // States for mobile menu
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [openMobileSubMenu, setOpenMobileSubMenu] = useState(null);
-
-  // Data states
   const [subMenus, setSubMenus] = useState({});
   const [sportSubMenus, setSportSubMenus] = useState([]);
+  const [activeDropdown, setActiveDropdown] = useState(null);
+  const [activeSportDropdown, setActiveSportDropdown] = useState(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [openMobileSubMenu, setOpenMobileSubMenu] = useState(null);
 
   const getRoutePath = (title) => {
     const routesMap = {
@@ -60,48 +47,37 @@ const HeaderWithLogo = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [siteResponse, categoriesResponse] = await Promise.all([
-          axios.post("https://m8w.ir/api/v1/datop.ir/", {}),
-          axios.post("https://m8w.ir/api/v1/datop.ir/category/", {}),
+        const [siteRes, categoriesRes] = await Promise.all([
+          api.post("/", {}),
+          api.post("/category/", {}),
         ]);
 
-        const colors = parseApiData(siteResponse.data.site_colors) || {};
-        const headings = parseApiData(siteResponse.data.header) || [];
-        const mainCategories = categoriesResponse.data.data || [];
+        const colorsData = parseApiData(siteRes.data.site_colors) || {};
+        const headings = parseApiData(siteRes.data.header) || [];
+        const mainCategories = categoriesRes.data.data || [];
 
-        const subMenuPromises = mainCategories.map(async (category) => {
+        const subMenuPromises = mainCategories.map(async (cat) => {
           try {
-            const subMenuResponse = await axios.post(
-              "https://m8w.ir/api/v1/datop.ir/category/",
-              { subset: category.title }
-            );
+            const subRes = await api.post("/category/", { subset: cat.title });
 
-            if (category.title === "فروشگاه") {
-              const sportCategory = subMenuResponse.data.data.find(
+            if (cat.title === "فروشگاه") {
+              const sportCategory = subRes.data.data.find(
                 (item) => item.title === "ورزشی"
               );
               if (sportCategory) {
-                const sportSubResponse = await axios.post(
-                  "https://m8w.ir/api/v1/datop.ir/category/",
-                  { subset: "ورزشی" }
-                );
+                const sportSubRes = await api.post("/category/", {
+                  subset: "ورزشی",
+                });
                 setSportSubMenus(
-                  sportSubResponse.data.data.map((item) => item.title)
+                  sportSubRes.data.data.map((item) => item.title)
                 );
               }
             }
 
-            return {
-              [category.title]: subMenuResponse.data.data.map(
-                (item) => item.title
-              ),
-            };
-          } catch (error) {
-            console.error(
-              `Error fetching submenu for ${category.title}:`,
-              error
-            );
-            return { [category.title]: [] };
+            return { [cat.title]: subRes.data.data.map((item) => item.title) };
+          } catch (err) {
+            console.error(`Error fetching submenu for ${cat.title}:`, err);
+            return { [cat.title]: [] };
           }
         });
 
@@ -112,17 +88,17 @@ const HeaderWithLogo = () => {
         );
 
         setData({
-          name: siteResponse.data.name || "دیتاپ",
-          headings: headings,
+          name: siteRes.data.name || "دیتاپ",
+          headings,
           colors: {
-            Backgrounds: colors.Backgrounds || "#FFFFFF",
-            Headings: colors.Headings || "#111111",
-            Links: colors.Links || "#1E88E5",
-            Hover: colors.Hover || "#1565C0",
-            PrimaryButton: colors.PrimaryButton || "#1976D2",
-            ButtonTextPrimary: colors.ButtonTextPrimary || "#FFFFFF",
-            Shadows: colors.Shadows || "rgba(0, 0, 0, 0.1)",
-            TextPrimar: colors.TextPrimar || "#FFFFFF",
+            Backgrounds: colorsData.Backgrounds || "#FFFFFF",
+            Headings: colorsData.Headings || "#111111",
+            Links: colorsData.Links || "#1E88E5",
+            Hover: colorsData.Hover || "#1565C0",
+            PrimaryButton: colorsData.PrimaryButton || "#1976D2",
+            ButtonTextPrimary: colorsData.ButtonTextPrimary || "#FFFFFF",
+            Shadows: colorsData.Shadows || "rgba(0, 0, 0, 0.1)",
+            TextPrimary: colorsData.TextPrimar || "#111111",
           },
         });
 

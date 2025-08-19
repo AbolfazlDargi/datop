@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from "react";
-import axios from "axios";
 import twitter from "../../svg/x.svg";
 import instagram from "../../svg/instagram.svg";
 import telegram from "../../svg/telegram.svg";
 import facebook from "../../svg/faceBook.svg";
 import { useAuth } from "../context/AuthContext";
+import api from "../../api/axiosInstance";
 
 const parseApiData = (str) => {
   if (!str || str === "None" || str === "[]") return null;
@@ -29,7 +29,10 @@ const Footer = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.post("https://m8w.ir/api/v1/datop.ir/");
+        const response = await api.post("/");
+        console.log('====================================');
+        console.log(response);
+        console.log('====================================');
 
         const newData = {
           social: parseApiData(response.data.social) || {

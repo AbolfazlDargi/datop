@@ -1,7 +1,6 @@
-// src/components/dashboard/HeaderDashboard.js (اصلاح شده)
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import HomeIcon from "../../svg/Home-02.svg"; // تغییر نام برای خوانایی بهتر
+import HomeIcon from "../../svg/Home-02.svg"; 
 import MenuDashboard from "./MenuDashboard";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -9,7 +8,7 @@ import { useAuth } from "../context/AuthContext";
 const HeaderDashboard = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
-  const { user, logout } = useAuth(); // استفاده از useAuth برای دسترسی به اطلاعات کاربر
+  const { user, logout } = useAuth();
 
   const toggleMenu = () => {
     setIsMenuOpen(!isMenuOpen);
@@ -88,11 +87,9 @@ const HeaderDashboard = () => {
         </div>
       </div>
 
-      {/* Mobile Menu */}
       <AnimatePresence>
         {isMenuOpen && (
           <div className="fixed inset-0 z-50">
-            {/* Backdrop */}
             <motion.div
               className="absolute inset-0 bg-black"
               initial="hidden"
@@ -102,7 +99,6 @@ const HeaderDashboard = () => {
               onClick={toggleMenu}
             />
 
-            {/* Menu Panel */}
             <motion.div
               className="absolute right-0 top-0 h-full w-80 max-w-full bg-white shadow-2xl"
               initial="hidden"

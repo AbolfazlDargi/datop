@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext";
+import api from "../../../../api/axiosInstance"; 
 
 const ProductForm = () => {
   const { token, isAuthenticated } = useAuth();
   const navigate = useNavigate();
-
-  // State برای فیلدهای اصلی فرم
   const [formData, setFormData] = useState({
     title: "",
     body: "",
@@ -16,58 +14,87 @@ const ProductForm = () => {
     discount_percent: "",
     InStock: "",
     product_type: "1",
-    main_cat_slug: "backpacks",
-    share_post: false,
-    draft: false,
-    offer: false,
+    main_cat_id: "",
+    share_post: 1,
+    draft: 0,
+    offer: "",
   });
-
-  // State برای تنظیمات سفارشی
+  const [mode, setMode] = useState("create");
+  const [productId, setProductId] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(null);
   const [customSettings, setCustomSettings] = useState([
     { key: "", value: "" },
   ]);
-
-  // State برای برچسب‌ها
   const [tags, setTags] = useState([]);
   const [tagInput, setTagInput] = useState("");
-
-  // State برای انواع محصول
   const [types, setTypes] = useState([]);
   const [typeInput, setTypeInput] = useState("");
-
-  // State برای فایل‌ها
   const [images, setImages] = useState([]);
   const [files, setFiles] = useState([]);
   const [imagePreview, setImagePreview] = useState([]);
-
-  // State برای مدیریت مدال
+  const [uploadedImageUrls, setUploadedImageUrls] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [responseData, setResponseData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-
-  // Ref برای فایل‌ها
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // بررسی احراز هویت کاربر
   useEffect(() => {
     if (!isAuthenticated || !token) {
       navigate("/login");
+      return;
     }
+    const fetchCategories = async () => {
+      try {
+        setCategoriesLoading(true);
+        const response = await api.post(
+          "/category/",
+          {},
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        const categoriesData = response.data.data;
+        if (categoriesData && Array.isArray(categoriesData)) {
+          setCategories(categoriesData);
+          if (categoriesData.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              main_cat_id: categoriesData[0].id,
+            }));
+          }
+        } else {
+          setCategoriesError("دسته‌بندی‌ها به درستی دریافت نشدند");
+        }
+      } catch (err) {
+        setCategoriesError(
+          "خطا در دریافت دسته‌بندی‌ها: " +
+            (err.response?.data?.message || err.message)
+        );
+      } finally {
+        setCategoriesLoading(false);
+      }
+    };
+    fetchCategories();
   }, [isAuthenticated, token, navigate]);
 
-  // محاسبه خودکار تخفیف و قیمت نهایی
   useEffect(() => {
     if (formData.price && formData.final_price) {
       const price = parseFloat(formData.price);
       const finalPrice = parseFloat(formData.final_price);
-      if (price > 0 && finalPrice > 0) {
+      if (price > 0 && finalPrice >= 0 && price > finalPrice) {
         const discount = ((price - finalPrice) / price) * 100;
         setFormData((prev) => ({
           ...prev,
           discount_percent: discount.toFixed(0),
         }));
+      } else {
+        setFormData((prev) => ({ ...prev, discount_percent: "" }));
       }
     }
   }, [formData.price, formData.final_price]);
@@ -86,7 +113,6 @@ const ProductForm = () => {
     }
   }, [formData.price, formData.discount_percent]);
 
-  // مدیریت تغییرات فیلدهای اصلی
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
@@ -95,19 +121,16 @@ const ProductForm = () => {
     }));
   };
 
-  // مدیریت تغییرات تنظیمات سفارشی
   const handleSettingChange = (index, field, value) => {
     const newSettings = [...customSettings];
     newSettings[index][field] = value;
     setCustomSettings(newSettings);
   };
 
-  // افزودن تنظیم سفارشی جدید
   const addCustomSetting = () => {
     setCustomSettings([...customSettings, { key: "", value: "" }]);
   };
 
-  // حذف تنظیم سفارشی
   const removeCustomSetting = (index) => {
     if (customSettings.length > 1) {
       const newSettings = [...customSettings];
@@ -116,7 +139,6 @@ const ProductForm = () => {
     }
   };
 
-  // افزودن برچسب
   const addTag = () => {
     if (tagInput.trim() !== "" && !tags.includes(tagInput.trim())) {
       setTags([...tags, tagInput.trim()]);
@@ -124,12 +146,10 @@ const ProductForm = () => {
     }
   };
 
-  // حذف برچسب
   const removeTag = (tagToRemove) => {
     setTags(tags.filter((tag) => tag !== tagToRemove));
   };
 
-  // افزودن نوع محصول
   const addType = () => {
     if (typeInput.trim() !== "" && !types.includes(typeInput.trim())) {
       setTypes([...types, typeInput.trim()]);
@@ -137,153 +157,162 @@ const ProductForm = () => {
     }
   };
 
-  // حذف نوع محصول
   const removeType = (typeToRemove) => {
     setTypes(types.filter((type) => type !== typeToRemove));
   };
 
-  // مدیریت تغییر تصاویر
   const handleImageChange = (e) => {
-    const files = Array.from(e.target.files);
-    setImages(files);
-    // ایجاد پیش‌نمایش تصاویر
-    const previews = [];
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        previews.push(e.target.result);
-        if (previews.length === files.length) {
-          setImagePreview(previews);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+    const selectedFiles = Array.from(e.target.files);
+    setImages(selectedFiles);
+    const previews = selectedFiles.map((file) => URL.createObjectURL(file));
+    setImagePreview(previews);
+    uploadImages(selectedFiles);
   };
 
-  // مدیریت تغییر فایل‌ها
+  const uploadImages = async (imageFiles) => {
+    if (!imageFiles || imageFiles.length === 0) {
+      setUploadedImageUrls([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const uploadPromises = imageFiles.map((image) => {
+        const formData = new FormData();
+        formData.append("file", image);
+        return api.post("/upload/", formData, {
+          headers: {
+            "Content-Type": "multipart/form-data",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      });
+      const responses = await Promise.all(uploadPromises);
+      const imageUrls = responses
+        .map((response) => {
+          if (
+            response.status === 200 &&
+            response.data &&
+            response.data.status
+          ) {
+            return `${response.data.file}`;
+          }
+          return null;
+        })
+        .filter((url) => url !== null);
+      setUploadedImageUrls(imageUrls);
+    } catch (err) {
+      setError("خطا در آپلود تصاویر: " + (err.message || ""));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleFileChange = (e) => {
     setFiles(Array.from(e.target.files));
   };
 
-  // آپلود تصاویر و دریافت URL
-  const uploadImages = async () => {
-    if (images.length === 0) return [];
-
-    const imageUrls = [];
-
-    for (const image of images) {
-      const formData = new FormData();
-      formData.append("image", image);
-    }
-
-    return imageUrls;
-  };
-
-  // آپلود فایل‌ها و دریافت URL
   const uploadFiles = async () => {
     if (files.length === 0) return [];
-
-    const fileUrls = [];
-
-    for (const file of files) {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      try {
-        const response = await axios.post(
-          "https://m8w.ir/api/v1/datop.ir/upload_file",
-          formData,
-          {
-            headers: {
-              "Content-Type": "multipart/form-data",
-              Authorization: `Bearer ${token}`,
-            },
+    try {
+      const uploadPromises = files.map((file) => {
+        const formData = new FormData();
+        formData.append("file", file);
+        return api.post("/upload/", formData, {
+          headers: {
+            "Content-Type": "multipart/form-data",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      });
+      const responses = await Promise.all(uploadPromises);
+      return responses
+        .map((response) => {
+          if (
+            response.status === 200 &&
+            response.data &&
+            response.data.status
+          ) {
+            return `${response.data.file}`;
           }
-        );
-
-        if (response.status === 200 && response.data) {
-          const fileUrl = response.data.path || response.data.url;
-          if (fileUrl) {
-            fileUrls.push(fileUrl);
-          }
-        }
-      } catch (err) {
-        console.error("خطا در آپلود فایل:", err);
-      }
+          return null;
+        })
+        .filter((url) => url !== null);
+    } catch (err) {
+      console.error("خطا در آپلود فایل:", err);
+      throw new Error("خطا در آپلود فایل");
     }
-
-    return fileUrls;
   };
 
-  // ارسال فرم
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
-
     try {
-      // آپلود تصاویر و فایل‌ها
-      const [uploadedImages, uploadedFiles] = await Promise.all([
-        uploadImages(),
-        uploadFiles(),
-      ]);
-
-      // آماده‌سازی داده‌ها برای ارسال به API
-      const payload = {
-        price: parseFloat(formData.price),
-        title: formData.title,
-        images:
-          uploadedImages.length > 0
-            ? uploadedImages
-            : ["11223.jpg", "11234.jpeg"],
-        customSettings: customSettings
-          .filter(
-            (setting) =>
-              setting.key.trim() !== "" && setting.value.trim() !== ""
-          )
-          .map((setting) => ({ [setting.key]: setting.value })),
-        images_url: [],
-        body: formData.body,
-        product_options: {
-          title: formData.title,
+      let payload = {};
+      let url = "/articles/";
+      let method = "post";
+      if (mode === "create") {
+        const uploadedFileUrls = await uploadFiles();
+        const selectedCategory = categories.find(
+          (cat) => cat.id === parseInt(formData.main_cat_id)
+        );
+        payload = {
           price: parseFloat(formData.price),
-          final_price:
-            parseFloat(formData.final_price) || parseFloat(formData.price),
-          discount_percent: parseFloat(formData.discount_percent) || 0,
-        },
-        InStock: parseInt(formData.InStock),
-        product_type: parseInt(formData.product_type),
-        files:
-          uploadedFiles.length > 0 ? uploadedFiles : ["manual_backpack.pdf"],
-        share_post: formData.share_post ? 1 : 0,
-        tags: tags,
-        draft: formData.draft ? 1 : 0,
-        main_cat_slug: formData.main_cat_slug,
-        tags_list: tags,
-        stock: parseInt(formData.InStock),
-        offer: formData.offer ? 1 : 0,
-        types: types,
-      };
-
-      // ارسال درخواست به API با Axios و توکن احراز هویت
-      const response = await axios.post(
-        "https://m8w.ir/api/v1/datop.ir/articles/",
-        payload,
-        {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`, // ارسال توکن در هدر
+          title: formData.title,
+          images: uploadedImageUrls,
+          customSettings: customSettings
+            .filter((setting) => setting.key.trim() !== "")
+            .map((setting) => setting.key),
+          body: formData.body,
+          product_options: {
+            title: formData.title,
+            price: parseFloat(formData.price),
+            final_price:
+              parseFloat(formData.final_price) || parseFloat(formData.price),
           },
-        }
-      );
-
-      // نمایش پاسخ موفقیت‌آمیز
+          InStock: parseInt(formData.InStock, 10),
+          product_type: parseInt(formData.product_type, 10),
+          files: uploadedFileUrls,
+          share_post: formData.share_post ? 1 : 0,
+          tags: tags,
+          draft: formData.draft ? 1 : 0,
+          main_cat_slug: selectedCategory?.slug || "",
+          tags_list: tags,
+          stock: parseInt(formData.InStock, 10),
+          offer: formData.offer
+            ? parseInt(formData.discount_percent, 10) || 0
+            : 0,
+          types: types,
+        };
+      } else if (mode === "update") {
+        if (!productId)
+          throw new Error("شناسه محصول برای بروزرسانی الزامی است");
+        payload = {
+          id: productId,
+          price: parseFloat(formData.price),
+          title: formData.title,
+          images: uploadedImageUrls,
+          body: formData.body,
+        };
+      } else if (mode === "delete") {
+        if (!productId) throw new Error("شناسه محصول برای حذف الزامی است");
+        payload = {
+          id: productId,
+          delete: true,
+        };
+      }
+      const response = await api({
+        url,
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        data: payload,
+      });
       setResponseData(response.data);
       setShowModal(true);
-      // ریست کردن فرم
-      resetForm();
+      if (mode === "create") resetForm();
     } catch (err) {
-      console.error("خطا در ارسال فرم:", err);
       setError(
         "خطا در ارسال فرم: " + (err.response?.data?.message || err.message)
       );
@@ -292,7 +321,6 @@ const ProductForm = () => {
     }
   };
 
-  // ریست کردن فرم
   const resetForm = () => {
     setFormData({
       title: "",
@@ -302,7 +330,7 @@ const ProductForm = () => {
       discount_percent: "",
       InStock: "",
       product_type: "1",
-      main_cat_slug: "backpacks",
+      main_cat_id: categories.length > 0 ? categories[0].id : "",
       share_post: false,
       draft: false,
       offer: false,
@@ -315,9 +343,9 @@ const ProductForm = () => {
     setImages([]);
     setFiles([]);
     setImagePreview([]);
+    setUploadedImageUrls([]);
   };
 
-  // بستن مدال
   const closeModal = () => {
     setShowModal(false);
     setResponseData(null);
@@ -333,6 +361,11 @@ const ProductForm = () => {
           {error && (
             <div className="mb-6 p-4 bg-red-50 text-red-700 rounded-md">
               {error}
+            </div>
+          )}
+          {categoriesError && (
+            <div className="mb-6 p-4 bg-yellow-50 text-yellow-700 rounded-md">
+              {categoriesError}
             </div>
           )}
           <form onSubmit={handleSubmit}>
@@ -459,6 +492,52 @@ const ProductForm = () => {
             </div>
             <div className="mb-6">
               <label className="block text-gray-700 font-medium mb-2">
+                گزینه‌های انتشار
+              </label>
+              <div className="flex flex-wrap gap-4">
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="share_post"
+                    name="share_post"
+                    checked={formData.share_post}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 rounded"
+                  />
+                  <label htmlFor="share_post" className="mr-2 text-gray-700">
+                    اشتراک گذاری پست
+                  </label>
+                </div>
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="draft"
+                    name="draft"
+                    checked={formData.draft}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 rounded"
+                  />
+                  <label htmlFor="draft" className="mr-2 text-gray-700">
+                    ذخیره به عنوان پیش‌نویس
+                  </label>
+                </div>
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="offer"
+                    name="offer"
+                    checked={formData.offer}
+                    onChange={handleChange}
+                    className="h-4 w-4 text-blue-600 rounded"
+                  />
+                  <label htmlFor="offer" className="mr-2 text-gray-700">
+                    محصول ویژه (تخفیف دار)
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div className="mb-6">
+              <label className="block text-gray-700 font-medium mb-2">
                 تصاویر محصول
               </label>
               <div>
@@ -479,16 +558,27 @@ const ProductForm = () => {
                     <i className="fas fa-cloud-upload-alt ml-2"></i> انتخاب
                     تصاویر
                   </label>
+                  {loading && images.length > 0 && (
+                    <p className="text-sm text-gray-600">
+                      در حال آپلود تصاویر...
+                    </p>
+                  )}
                 </div>
                 {imagePreview.length > 0 && (
                   <div className="flex flex-wrap gap-4 mt-4">
                     {imagePreview.map((src, index) => (
-                      <img
-                        key={index}
-                        src={src}
-                        alt={`Preview ${index}`}
-                        className="w-24 h-24 object-cover rounded-md border border-gray-300"
-                      />
+                      <div key={index} className="relative">
+                        <img
+                          src={src}
+                          alt={`Preview ${index}`}
+                          className="w-24 h-24 object-cover rounded-md border border-gray-300"
+                        />
+                        {uploadedImageUrls[index] && (
+                          <div className="absolute top-0 right-0 bg-green-500 text-white text-xs px-1 rounded-bl-md">
+                            ✓
+                          </div>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )}
@@ -496,7 +586,7 @@ const ProductForm = () => {
             </div>
             <div className="mb-6">
               <label className="block text-gray-700 font-medium mb-2">
-                فایل‌های مرتبط (مانند راهنما)
+                فایل‌های مرتبط
               </label>
               <div className="flex justify-center items-center flex-col gap-2">
                 <input
@@ -529,22 +619,29 @@ const ProductForm = () => {
             </div>
             <div className="mb-6">
               <label
-                htmlFor="main_cat_slug"
+                htmlFor="main_cat_id"
                 className="block text-gray-700 font-medium mb-2">
                 دسته‌بندی اصلی
               </label>
-              <select
-                id="main_cat_slug"
-                name="main_cat_slug"
-                value={formData.main_cat_slug}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="backpacks">کوله پشتی</option>
-                <option value="bags">کیف</option>
-                <option value="wallets">کیف پول</option>
-                <option value="accessories">اکسسوری</option>
-              </select>
+              {categoriesLoading ? (
+                <div className="w-full px-4 py-2 border border-gray-300 rounded-md bg-gray-100">
+                  در حال بارگذاری...
+                </div>
+              ) : (
+                <select
+                  id="main_cat_id"
+                  name="main_cat_id"
+                  value={formData.main_cat_id}
+                  onChange={handleChange}
+                  required
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.title}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div className="mb-6">
               <label className="block text-gray-700 font-medium mb-2">
@@ -574,7 +671,7 @@ const ProductForm = () => {
                     <button
                       type="button"
                       onClick={() => removeCustomSetting(index)}
-                      className="px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors">
+                      className="px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">
                       <i className="fas fa-times"></i>
                     </button>
                   </div>
@@ -582,8 +679,8 @@ const ProductForm = () => {
                 <button
                   type="button"
                   onClick={addCustomSetting}
-                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors">
-                  <i className="fas fa-plus ml-2"></i> افزودن تنظیم جدید
+                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700">
+                  <i className="fas fa-plus ml-2"></i> افزودن
                 </button>
               </div>
             </div>
@@ -600,7 +697,7 @@ const ProductForm = () => {
                     e.key === "Enter" && (e.preventDefault(), addTag())
                   }
                   placeholder="برچسب را وارد و Enter بزنید"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md"
                 />
                 <div className="flex flex-wrap gap-2 mt-4">
                   {tags.map((tag, index) => (
@@ -629,7 +726,7 @@ const ProductForm = () => {
                     e.key === "Enter" && (e.preventDefault(), addType())
                   }
                   placeholder="نوع را وارد و Enter بزنید"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-md"
                 />
                 <div className="flex flex-wrap gap-2 mt-4">
                   {types.map((type, index) => (
@@ -648,21 +745,20 @@ const ProductForm = () => {
             <div className="flex justify-center gap-6">
               <button
                 type="submit"
-                disabled={loading}
-                className="px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                disabled={loading || categoriesLoading}
+                className="px-6 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50">
                 {loading ? "در حال ارسال..." : "ثبت محصول"}
               </button>
               <button
                 type="button"
                 onClick={resetForm}
-                className="px-6 py-3 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors">
+                className="px-6 py-3 bg-gray-600 text-white rounded-md hover:bg-gray-700">
                 پاک کردن فرم
               </button>
             </div>
           </form>
         </div>
       </div>
-      {/* Modal برای نمایش پاسخ موفقیت‌آمیز */}
       {showModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
@@ -677,7 +773,6 @@ const ProductForm = () => {
                   <i className="fas fa-times text-xl"></i>
                 </button>
               </div>
-              <p className="mb-4">محصول با مشخصات زیر با موفقیت ثبت شد:</p>
               <pre className="bg-gray-100 p-4 rounded-md overflow-x-auto text-sm">
                 {responseData && JSON.stringify(responseData, null, 2)}
               </pre>
@@ -685,7 +780,6 @@ const ProductForm = () => {
           </div>
         </div>
       )}
-      {/* آیکون‌ها از Font Awesome */}
       <link
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"

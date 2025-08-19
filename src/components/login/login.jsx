@@ -39,7 +39,7 @@ const LoginPage = () => {
       const response = await fetch("https://m8w.ir/api/v1/datop.ir/login/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phone }), // ارسال بدون صفر
+        body: JSON.stringify({ phone: phone }),
       });
       const data = await response.json();
       
@@ -48,7 +48,7 @@ const LoginPage = () => {
         setStep(2);
         setTimeLeft(data.time || 120);
         setCountdownActive(true);
-        setOriginalPhone(phone); // ذخیره شماره بدون صفر برای ارسال در مرحله بعد
+        setOriginalPhone(phone); 
       } else {
         setMessage(data.Message || "خطا در ارسال کد");
       }
@@ -59,7 +59,6 @@ const LoginPage = () => {
     }
   };
 
-  // در تابع handleVerifyOtp
   const handleVerifyOtp = async () => {
     if (!/^\d{4,6}$/.test(otp)) {
       setMessage("کد وارد شده معتبر نیست");
@@ -81,7 +80,6 @@ const LoginPage = () => {
       console.log(data);
       
       if (response.ok && data.Status) {
-        // استخراج توکن JWT از بخش cookie
         const token = data.cookie?.value;
 
         if (!token) {
@@ -89,7 +87,6 @@ const LoginPage = () => {
           return;
         }
 
-        // ذخیره توکن و اطلاعات کاربر
         login(data.user, token);
         setMessage("ورود با موفقیت انجام شد.");
         setTimeout(() => navigate("/dashboard", { replace: true }), 1500);
@@ -170,9 +167,7 @@ const LoginPage = () => {
                         placeholder="مثال: 9123456789"
                         value={phone}
                         onChange={(e) => {
-                          // فقط اجازه ورود اعداد را بده
                           const value = e.target.value.replace(/\D/g, "");
-                          // حداکثر 10 رقم بگیر
                           if (value.length <= 10) {
                             setPhone(value);
                           }
@@ -235,7 +230,6 @@ const LoginPage = () => {
                         placeholder="کد ۴-۶ رقمی"
                         value={otp}
                         onChange={(e) => {
-                          // فقط اجازه ورود اعداد را بده
                           const value = e.target.value.replace(/\D/g, "");
                           setOtp(value);
                         }}

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useContext } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
+import api from "../../../api/axiosInstance";
 import { FiSave, FiRefreshCw, FiArrowLeft } from "react-icons/fi";
 
 const ThemeManagement = () => {
@@ -15,7 +15,6 @@ const ThemeManagement = () => {
   const [localColors, setLocalColors] = useState(colors);
   const [loading, setLoading] = useState(true);
 
-  // دریافت رنگ‌های فعلی از API هنگام بارگذاری اولیه
   useEffect(() => {
     const fetchColors = async () => {
       if (!token) {
@@ -23,21 +22,17 @@ const ThemeManagement = () => {
         setLoading(false);
         return;
       }
-
       setLoading(true);
-
       try {
-        const response = await axios.post(
-          "https://m8w.ir/api/v1/datop.ir/site-colors/",
+        const response = await api.post(
+          "/site-colors/",
           {},
           {
             headers: {
               Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
             },
           }
         );
-
         if (response.status === 200 && response.data.data) {
           setThemeColors(response.data.data);
           setLocalColors(response.data.data);
@@ -55,16 +50,13 @@ const ThemeManagement = () => {
         setLoading(false);
       }
     };
-
     fetchColors();
   }, [token, setThemeColors, navigate]);
 
-  // همگام‌سازی رنگ‌های محلی با رنگ‌های اصلی
   useEffect(() => {
     setLocalColors(colors);
   }, [colors]);
 
-  // مدیریت تغییر رنگ‌ها
   const handleColorChange = (name, value) => {
     setLocalColors((prev) => ({
       ...prev,
@@ -72,50 +64,39 @@ const ThemeManagement = () => {
     }));
   };
 
-  // ارسال رنگ‌های جدید به API
- const handleSubmit = async (e) => {
-   e.preventDefault();
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!token) {
+      setError("توکن احراز هویت یافت نشد. لطفاً دوباره وارد شوید.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await api.post("/site-colors/", localColors, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.status === 200) {
+        setThemeColors(localColors);
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3000);
+      } else {
+        setError("پاسخ سرور نامعتبر است");
+      }
+    } catch (err) {
+      if (err.response?.status === 401) {
+        setError("توکن منقضی شده است. لطفاً دوباره وارد شوید.");
+        setTimeout(() => navigate("/login"), 3000);
+      } else {
+        setError(err.response?.data?.message || "خطا در ذخیره رنگ‌ها");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
-   if (!token) {
-     setError("توکن احراز هویت یافت نشد. لطفاً دوباره وارد شوید.");
-     return;
-   }
-
-   setSaving(true);
-   setError(null);
-
-   try {
-     const response = await axios.post(
-       "https://m8w.ir/api/v1/datop.ir/site-colors/",
-       localColors,
-       {
-         headers: {
-           Authorization: `Bearer ${token}`,
-           "Content-Type": "application/json",
-         },
-       }
-     );
-
-     if (response.status === 200) {
-       setThemeColors(localColors);
-       setSuccess(true);
-       setTimeout(() => setSuccess(false), 3000);
-     } else {
-       setError("پاسخ سرور نامعتبر است");
-     }
-   } catch (err) {
-     if (err.response?.status === 401) {
-       setError("توکن منقضی شده است. لطفاً دوباره وارد شوید.");
-       setTimeout(() => navigate("/login"), 3000);
-     } else {
-       setError(err.response?.data?.message || "خطا در ذخیره رنگ‌ها");
-     }
-   } finally {
-     setSaving(false);
-   }
- };
-
-  // بازگشت به رنگ‌های پیش‌فرض
   const resetToDefaults = () => {
     const defaultColors = {
       Backgrounds: "#FFFFFF",
